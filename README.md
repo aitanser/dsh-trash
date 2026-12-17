@@ -153,7 +153,7 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 | `session.*.jsonl.zstd` 持久化 | **`0.2.0-rc.1` 起** | grep `dsh-session-persistence-jsonl`：`0.2.0-rc.1` 起代码里就有 `zstd` 与 `jsonl` |
 | `ctx.webServer.register()` | DSH 核心服务 | 同期已有 |
 
-**实测范围与声明范围不同**：只在 `0.3.0-rc.2`/`rc.3` 上真跑过；`0.2.x` 依赖齐备但未实测，`0.4.x` 未测。其它版本遇到问题请开 issue 并附 `~/.dsh/dsh-trash/dsh-trash.log`。
+**实测范围与声明范围不同**：在 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 上真跑过（当前开发机的运行版本即 `0.3.0-rc.4`）；`0.2.x` 依赖齐备但未实测，`0.4.x` 未测。其它版本遇到问题请开 issue 并附 `~/.dsh/dsh-trash/dsh-trash.log`。
 
 **上限 `<0.5.0` 是刻意的**：不是嫌兼容麻烦，是给自己一个重新审查的触发点。DSH 大改磁盘布局时，**装不上比装上了删错东西安全**。
 
