@@ -16,71 +16,483 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const TEXT = {
+      // 头部
+      panelTitle: '会话清理',
+      panelSubtitle: '删除会话、还原备份、清理延后队列。删除会先备份到回收站。',
+
+      // 页签
+      sessionsTab: '会话',
+      trashTab: '回收站',
+      deferredTab: '待删',
+      auditTab: '记录',
+      overviewTab: '总览',
+
+      // 通用动作
+      refresh: '刷新',
+      openFolder: '打开目录',
+      close: '关闭',
+      cancel: '取消',
+      confirm: '删除',
+      loading: '读取中…',
+      failed: '失败',
+
+      // 会话页
       searchHint: '搜索标题或 ID',
       sortRecent: '按最近活动',
       sortSize: '按体积',
       sortTitle: '按标题',
       noMatch: '没有匹配的会话',
+      empty: '没有会话',
+      size: '体积',
+      lastActive: '最后活动',
+      files: '文件',
+      selected: '已选',
+      pickEmpty: '选中空会话',
+      deleteSelected: '删除所选',
       exportSelected: '导出所选',
       noExport: '所选会话都没有可导出的日志',
       bulkConfirm: '将删除 {} 个会话且无法撤销（回收站里可还原）。确定继续？',
       healthWarn: '磁盘布局与预期不符，删除已被禁用：',
-      pickEmpty: '选中空会话',
       menu: '删除会话',
-      panelTitle: '会话清理',
-      settings: '会话清理',
-      settingsHint: '删除会话、清理回收站',
-      confirmTitle: '删除会话',
-      cancel: '取消',
-      confirm: '删除',
-      backup: '删除前备份到回收站',
-      export: '同时导出一份 Markdown',
-      sessionsTab: '会话',
-      trashTab: '回收站',
-      empty: '没有会话',
+
+      // 回收站页
       emptyTrash: '回收站是空的',
       restore: '还原',
       purge: '彻底删除',
       purgeAll: '清空回收站',
+      purgeConfirm: '彻底删除后无法恢复，确定？',
       retentionOn: '回收站保留 {} 天，超期备份会在启动或打开本页时自动清理。',
       retentionOff: '回收站设为永久保留。',
       retentionSwept: '本次已清理 {} 份过期备份。',
-      loading: '读取中…',
+
+      // 待删页
+      deferredEmpty: '没有待删的会话。删除正在运行的会话时，它会排到这里，等空闲后自动重试。',
+      deferredHint: '队列在打开本页时自动重试一轮；重试 5 次仍失败的会标记为「已重试多次」。',
+      deferredRetry: '立即重试',
+      deferredDrop: '放弃',
+      deferredDropAll: '清空队列',
+      deferredStuck: '已重试多次',
+      deferredDone: '本次尝试 {} 项，成功 {} 项，仍排队 {} 项',
+
+      // 记录页
+      auditEmpty: '还没有操作记录。每次删除、还原、彻底删除都会写一条。',
+      auditWhen: '时间',
+      auditAction: '动作',
+      auditTarget: '对象',
+      auditResult: '结果',
+      auditBackup: '备份',
+      auditOk: '成功',
+
+      // 总览页
+      overviewWorkspaces: '工作区',
+      overviewSessions: '会话数',
+      overviewBytes: '占用',
+      overviewLastActive: '最后活动',
+      overviewHealth: '磁盘布局',
+      overviewLock: '操作锁',
+      overviewLockFree: '空闲',
+      overviewLockHeld: '被占用',
+      overviewHealthy: '正常',
+      overviewBroken: '异常',
+      overviewTrash: '回收站',
+      overviewUsage: '统计当前页 token',
+      overviewUsageDone: '重新统计 token（已统计 {} 个）',
+      overviewUsageHint: '按需统计：读会话日志较慢，不自动做。',
+      overviewClear: '清空工作区',
+      overviewClearTitle: '先预览，再确认删除整个工作区的会话',
+      overviewUsageMissing: '—',
+
+      // 对话框
+      confirmTitle: '删除会话',
+      backup: '删除前备份到回收站',
+      export: '同时导出一份 Markdown',
       statUnavailable: '（统计不可用，仍可删除）',
       drillHint:
         '还没演练过还原。建议先删一个测试会话，再去「会话清理 → 回收站」点还原，确认能找回来——第一次真删之前先验证一遍。',
-      failed: '失败',
-      selected: '已选',
-      deleteSelected: '删除所选',
-      purgeConfirm: '彻底删除后无法恢复，确定？',
-      size: '体积',
-      lastActive: '最后活动',
-      files: '文件',
-    deferredTab: '待删',
-    auditTab: '记录',
-    overviewTab: '总览',
-    deferredEmpty: '没有待删的会话。删除正在运行的会话时，它会排到这里，等空闲后自动重试。',
-    auditEmpty: '还没有操作记录。每次删除、还原、彻底删除都会写一条。',
-    deferredRetry: '立即重试',
-    deferredDrop: '放弃',
-    deferredDropAll: '清空队列',
-    deferredStuck: '已重试多次',
-    auditAction: '动作',
-    auditWhen: '时间',
-    auditTarget: '对象',
-    auditResult: '结果',
-    auditBackup: '备份',
-    overviewWorkspaces: '工作区',
-    overviewSessions: '会话数',
-    overviewBytes: '占用',
-    overviewLastActive: '最后活动',
-    overviewHealth: '磁盘布局',
-    overviewLock: '操作锁',
-    overviewLockFree: '空闲',
-    overviewLockHeld: '被占用',
+      keepBackupHint: '不备份就是彻底删除，无法还原。',
+
+      // 提示
+      deletedToast: '已删除 1 个会话，可在回收站还原。',
+      deletedManyToast: '已删除 {} 个会话，可在回收站还原。',
+      deletedNoBackupToast: '已删除 1 个会话（未备份，无法还原）。',
+      restoredToast: '已还原 {} 个会话。',
+      restoreNoneToast: '没有可还原的会话：目标已存在或备份为空。',
+      purgedToast: '已彻底删除 {} 份备份。',
+      clearedToast: '已清空工作区：删除 {} 个会话。',
+      addedToQueueToast: '该会话仍在运行，已排入延后队列。',
+      exportEmpty: '没有可导出的内容。',
+
+      // 设置页（只有开关：面板本体在左栏）
+      settings: '会话清理',
+      settingsHint: '管理面板在左侧栏，这里只放开关键设置。',
+      settingsBackup: '删除前备份到回收站',
+      settingsBackupHint: '关掉后删除即彻底删除，回收站里没有还原的依据。',
+      settingsRetention: '回收站保留',
+      settingsRetentionHint: '超期的备份会在启动或打开面板时自动清理。',
+      settingsForever: '永久',
+      settingsSaved: '已保存',
+      settingsPanel: '打开管理面板',
+    };
+    /* ---------- design tokens ---------- */
+    //
+    // 只用主题里真实存在的 token（Theme.listTokens 的清单）。之前这里写的
+    // `--dsw-alias-bg-secondary` / `--dsw-alias-text-danger` / `--dsw-alias-border-secondary`
+    // 都不在清单里，全部走了 fallback —— 于是深色主题下面板底色和文字色对不上，
+    // 这是「界面难看」的直接原因之一。
+    //
+    // 字号一律用 em：主题 token 里没有字号，写死 px 就会和官方组件错位。
+
+    const T = {
+      bg: 'var(--dsw-alias-bg-base)',
+      layer1: 'var(--dsw-alias-bg-layer-1)',
+      layer2: 'var(--dsw-alias-bg-layer-2)',
+      overlay: 'var(--dsw-alias-bg-overlay)',
+      border: 'var(--dsw-alias-border-l1)',
+      borderStrong: 'var(--dsw-alias-border-l2)',
+      brand: 'var(--dsw-alias-brand-primary)',
+      text: 'var(--dsw-alias-label-primary)',
+      dim: 'var(--dsw-alias-label-secondary)',
+      danger: 'var(--dsw-alias-state-error-primary)',
+      success: 'var(--dsw-alias-state-success-primary)',
+      warn: 'var(--dsw-alias-state-warn-primary)',
+      idle: 'var(--dsw-alias-state-idle-primary)',
     };
 
-    /** One line describing the trash retention policy plus any sweep just performed. */
+    const RADIUS = { sm: 6, md: 8, lg: 12 };
+    const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+    /** hover 状态：内联样式写不了 :hover，只能拿 React 状态模拟。 */
+    function useHover() {
+      const [hovered, setHovered] = React.useState(false);
+      return [hovered, { onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false) }];
+    }
+
+    /**
+     * 按钮。kind：
+     *   default  —— 描边按钮，次要操作
+     *   primary  —— 品牌色实心，主操作
+     *   danger   —— 错误色描边，破坏性操作
+     *   ghost    —— 无边框，工具条里的轻操作
+     */
+    function Btn(props) {
+      const { kind = 'default', size = 'md', disabled = false, title, onClick, children, style } = props;
+      const [hovered, hover] = useHover();
+      const [active, setActive] = React.useState(false);
+      const compact = size === 'sm';
+      const base = {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        padding: compact ? '4px 10px' : '6px 14px',
+        borderRadius: RADIUS.md,
+        border: '1px solid transparent',
+        background: 'transparent',
+        color: T.text,
+        font: 'inherit',
+        fontSize: compact ? '0.9em' : '1em',
+        lineHeight: 1.5,
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.45 : 1,
+        whiteSpace: 'nowrap',
+        transition: 'background-color .12s ease, border-color .12s ease, opacity .12s ease',
+        userSelect: 'none',
+      };
+
+      let look;
+      if (kind === 'primary') {
+        look = {
+          background: T.brand,
+          borderColor: T.brand,
+          color: '#fff',
+          ...(hovered && !disabled ? { opacity: 0.9 } : {}),
+          ...(active && !disabled ? { opacity: 0.82 } : {}),
+        };
+      } else if (kind === 'danger') {
+        look = {
+          color: T.danger,
+          borderColor: hovered && !disabled ? T.danger : T.border,
+          background: hovered && !disabled ? 'color-mix(in srgb, currentColor 8%, transparent)' : 'transparent',
+        };
+      } else if (kind === 'ghost') {
+        look = {
+          color: hovered && !disabled ? T.text : T.dim,
+          background: hovered && !disabled ? T.layer2 : 'transparent',
+        };
+      } else {
+        look = {
+          borderColor: T.border,
+          background: hovered && !disabled ? T.layer2 : T.layer1,
+        };
+      }
+
+      return h(
+        'button',
+        {
+          type: 'button',
+          title,
+          disabled,
+          onClick,
+          onMouseDown: () => setActive(true),
+          onMouseUp: () => setActive(false),
+          onMouseLeave: () => {
+            setActive(false);
+            hover.onMouseLeave();
+          },
+          onMouseEnter: hover.onMouseEnter,
+          style: { ...base, ...look, ...(style || {}) },
+        },
+        children,
+      );
+    }
+
+    /** 页签：胶囊分段控件，选中项用面板底色「浮起」。 */
+    function Tabs(props) {
+      const { items, value, onChange } = props;
+      return h(
+        'div',
+        {
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 2,
+            padding: 3,
+            borderRadius: RADIUS.md + 2,
+            background: T.layer2,
+            flexWrap: 'wrap',
+          },
+        },
+        items.map((item) =>
+          h(
+            'button',
+            {
+              key: item.id,
+              type: 'button',
+              onClick: () => onChange(item.id),
+              style: {
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 12px',
+                border: '1px solid transparent',
+                borderRadius: RADIUS.md,
+                background: value === item.id ? T.layer1 : 'transparent',
+                color: value === item.id ? T.text : T.dim,
+                font: 'inherit',
+                fontSize: '0.92em',
+                cursor: 'pointer',
+                boxShadow: value === item.id ? '0 1px 2px rgba(0,0,0,0.10)' : 'none',
+                transition: 'background-color .12s ease, color .12s ease',
+              },
+            },
+            item.label,
+            item.badge
+              ? h(
+                  'span',
+                  {
+                    style: {
+                      minWidth: 16,
+                      padding: '0 5px',
+                      borderRadius: 9,
+                      background: value === item.id ? T.brand : T.border,
+                      color: value === item.id ? '#fff' : T.text,
+                      fontSize: '0.78em',
+                      lineHeight: '16px',
+                      textAlign: 'center',
+                    },
+                  },
+                  item.badge,
+                )
+              : null,
+          ),
+        ),
+      );
+    }
+
+    /** 概览里的一个指标块。 */
+    function Stat(props) {
+      const { label, value, hint, tone } = props;
+      return h(
+        'div',
+        {
+          style: {
+            flex: '1 1 150px',
+            minWidth: 130,
+            padding: '10px 12px',
+            borderRadius: RADIUS.md,
+            border: '1px solid ' + T.border,
+            background: T.layer2,
+          },
+        },
+        h('div', { style: { fontSize: '0.82em', color: T.dim, marginBottom: 4 } }, label),
+        h(
+          'div',
+          {
+            style: {
+              fontSize: '1.15em',
+              fontWeight: 600,
+              color: tone === 'danger' ? T.danger : tone === 'warn' ? T.warn : T.text,
+            },
+          },
+          value,
+        ),
+        hint ? h('div', { style: { fontSize: '0.78em', color: T.dim, marginTop: 3 } }, hint) : null,
+      );
+    }
+
+    /** 空状态：灰色说明 + 可选的一个动作按钮。 */
+    function Empty(props) {
+      const { title, hint, action } = props;
+      return h(
+        'div',
+        {
+          style: {
+            padding: '40px 20px',
+            textAlign: 'center',
+            color: T.dim,
+            fontSize: '0.95em',
+            lineHeight: 1.7,
+          },
+        },
+        h('div', { style: { fontWeight: 600, color: T.text, marginBottom: 4 } }, title),
+        hint ? h('div', {}, hint) : null,
+        action ? h('div', { style: { marginTop: 12 } }, action) : null,
+      );
+    }
+
+    /**
+     * 开关。设置页只留这几个开关，所以它得看起来像官方控件：
+     * 轨道用边框色打底、开启时品牌色，滑块纯白带一点阴影。
+     */
+    function Toggle(props) {
+      const { checked, disabled, onChange, label } = props;
+      return h(
+        'button',
+        {
+          type: 'button',
+          role: 'switch',
+          'aria-checked': checked ? 'true' : 'false',
+          'aria-label': label,
+          disabled,
+          onClick: () => {
+            if (!disabled && onChange) onChange(!checked);
+          },
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            flex: 'none',
+            width: 36,
+            height: 20,
+            padding: 2,
+            border: '1px solid ' + (checked ? T.brand : T.border),
+            borderRadius: 10,
+            background: checked ? T.brand : T.layer2,
+            cursor: disabled ? 'default' : 'pointer',
+            opacity: disabled ? 0.5 : 1,
+            transition: 'background-color .14s ease, border-color .14s ease',
+          },
+        },
+        h('span', {
+          style: {
+            width: 14,
+            height: 14,
+            borderRadius: 7,
+            background: '#fff',
+            transform: checked ? 'translateX(16px)' : 'translateX(0)',
+            transition: 'transform .14s ease',
+            boxShadow: '0 1px 2px rgba(0,0,0,0.25)',
+          },
+        }),
+      );
+    }
+
+    /** 全局轻提示。
+     *
+     * 不用面板内的状态：删除是从右键菜单里的对话框发起的，对话框一关就没了，
+     * 提示必须挂在 body 上才看得到。也不依赖 React 渲染根——纯 DOM 更省事，
+     * 而且不受面板卸载影响。
+     */
+    function toast(text, tone) {
+      if (!text) return;
+      try {
+        const node = document.createElement('div');
+        node.setAttribute('role', 'status');
+        node.textContent = text;
+        const color = tone === 'danger' ? T.danger : tone === 'success' ? T.success : T.text;
+        Object.assign(node.style, {
+          position: 'fixed',
+          right: '20px',
+          bottom: '20px',
+          zIndex: '2147483001',
+          maxWidth: 'min(420px, calc(100vw - 40px))',
+          padding: '10px 14px',
+          borderRadius: RADIUS.md + 'px',
+          border: '1px solid ' + T.border,
+          background: T.overlay,
+          color,
+          fontSize: '0.92em',
+          lineHeight: '1.55',
+          boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+          opacity: '0',
+          transform: 'translateY(8px)',
+          transition: 'opacity .18s ease, transform .18s ease',
+        });
+        document.body.appendChild(node);
+        requestAnimationFrame(() => {
+          node.style.opacity = '1';
+          node.style.transform = 'translateY(0)';
+        });
+        setTimeout(() => {
+          node.style.opacity = '0';
+          node.style.transform = 'translateY(8px)';
+        }, 2400);
+        setTimeout(() => node.remove(), 2800);
+      } catch {
+        /* 拿不到 DOM 就算了，提示不该影响操作结果 */
+      }
+    }
+
+    /* ---------- icons ---------- */
+
+    function TrashIcon(props) {
+      const size = (props && props.size) || 16;
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          style: { flex: 'none', display: 'block' },
+          'aria-hidden': 'true',
+        },
+        h('path', { d: 'M4 7h16' }),
+        h('path', { d: 'M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7' }),
+        h('path', { d: 'M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7' }),
+        h('path', { d: 'M10.5 11v6M13.5 11v6' }),
+      );
+    }
+
+    function CloseIcon() {
+      return h(
+        'svg',
+        {
+          width: 16,
+          height: 16,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+          style: { display: 'block' },
+          'aria-hidden': 'true',
+        },
+        h('path', { d: 'M6 6l12 12M18 6L6 18' }),
+      );
+    }
     function retentionText(retention) {
       if (!retention) return '';
       if (!retention.days) return TEXT.retentionOff;
@@ -153,6 +565,42 @@ window.__ModuleLoader__.load({
       return { session: payload.session || null, drillDone: Boolean(payload.drillDone) };
     }
 
+    /** 读设置（保留天数 / 删除前备份）。默认值来自插件 config，界面改过的存 state.json。 */
+    async function getSettings() {
+      const response = await fetch('/cleanup/settings', { credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+      }
+      return payload.settings || {};
+    }
+
+    /** 保存部分设置；返回服务端生效后的完整设置。 */
+    async function saveSettings(patch) {
+      return post('/cleanup/settings', patch || {});
+    }
+
+    /** 可打开的三个目录（会话 / 回收站 / 数据目录），宿主已做白名单校验。 */
+    async function getOpenTargets() {
+      const response = await fetch('/cleanup/open', { credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+      }
+      return payload.targets || [];
+    }
+
+    async function openFolder(path) {
+      const response = await fetch('/cleanup/open?path=' + encodeURIComponent(path), {
+        credentials: 'same-origin',
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+      }
+      return payload;
+    }
+
     function readTarget(props) {
       const outer = props || {};
       const inner = outer.value && typeof outer.value === 'object' ? outer.value : outer;
@@ -162,87 +610,136 @@ window.__ModuleLoader__.load({
       };
     }
 
-    // --- shared chrome ---------------------------------------------------
+    /* ---------- shared chrome ---------- */
 
+    /**
+     * 弹窗与内嵌面板共用一张卡片。
+     * 内嵌时不套遮罩——设置页里点「打开」当场展开，不该盖住整页。
+     */
     const overlay = {
       position: 'fixed',
       inset: 0,
       zIndex: 2147483000,
-      background: 'rgba(0,0,0,0.45)',
+      background: 'rgba(0,0,0,0.42)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
       padding: '24px',
+      backdropFilter: 'blur(2px)',
     };
 
-    const sheet = {
-      background: 'var(--dsw-alias-bg-primary, #ffffff)',
-      color: 'var(--dsw-alias-text-primary, #1f1f1f)',
-      borderRadius: '12px',
-      boxShadow: '0 18px 60px rgba(0,0,0,0.28)',
-      width: 'min(880px, 100%)',
-      maxHeight: 'min(84vh, 760px)',
-      display: 'flex',
-      flexDirection: 'column',
-      overflow: 'hidden',
-    };
+    function cardStyle(width) {
+      return {
+        background: T.layer1,
+        color: T.text,
+        border: '1px solid ' + T.border,
+        borderRadius: RADIUS.lg,
+        boxShadow: '0 24px 70px rgba(0,0,0,0.26)',
+        width: width || '100%',
+        maxHeight: 'min(86vh, 820px)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        fontSize: '0.95em',
+      };
+    }
+
+    const sheet = cardStyle('min(940px, 100%)');
 
     const head = {
       padding: '16px 20px',
-      borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.2))',
+      borderBottom: '1px solid ' + T.border,
       display: 'flex',
       alignItems: 'center',
-      gap: '12px',
+      gap: 12,
     };
 
     const bodyStyle = { padding: '16px 20px', overflow: 'auto', flex: '1 1 auto' };
+
     const foot = {
       padding: '12px 20px',
-      borderTop: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.2))',
+      borderTop: '1px solid ' + T.border,
       display: 'flex',
+      alignItems: 'center',
       justifyContent: 'flex-end',
-      gap: '8px',
+      gap: 8,
+      flexWrap: 'wrap',
     };
-    function button(kind) {
-      const base = {
-        padding: '6px 14px',
-        borderRadius: '7px',
-        border: '1px solid transparent',
-        cursor: 'pointer',
-        font: 'inherit',
-        fontSize: '1em',
-      };
-      if (kind === 'primary') return { ...base, background: 'var(--dsw-alias-text-danger, #d14343)', color: '#fff' };
-      if (kind === 'danger') return { ...base, background: 'transparent', color: 'var(--dsw-alias-text-danger, #d14343)', borderColor: 'currentColor' };
-      return { ...base, background: 'transparent', color: 'inherit', borderColor: 'var(--dsw-alias-border-secondary, rgba(127,127,127,0.35))' };
-    }
 
-    /** Trash glyph matching built-in menu rows: 14px, currentColor. */
-    function TrashIcon() {
+    /** 表格统一外观：无外框、表头小字次要色、行分隔只有一条浅线。 */
+    const grid = { width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' };
+
+    const headCell = {
+      textAlign: 'left',
+      padding: '8px 10px',
+      fontSize: '0.85em',
+      fontWeight: 500,
+      color: T.dim,
+      borderBottom: '1px solid ' + T.border,
+      whiteSpace: 'nowrap',
+    };
+
+    function cell(text, opts) {
+      // 允许两种写法：直接给样式对象，或 `{ style: {...} }`（早期调用这样写的）。
+      const extra = opts && opts.style ? opts.style : opts;
       return h(
-        'svg',
+        'td',
         {
-          width: 14,
-          height: 14,
-          viewBox: '0 0 24 24',
-          fill: 'none',
-          stroke: 'currentColor',
-          strokeWidth: 1.8,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-          style: { flex: 'none', display: 'block' },
-          'aria-hidden': 'true',
+          style: {
+            padding: '8px 10px',
+            borderBottom: '1px solid ' + T.border,
+            verticalAlign: 'middle',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            ...(extra || {}),
+          },
         },
-        h('path', { d: 'M4 7h16' }),
-        h('path', { d: 'M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7' }),
-        h('path', { d: 'M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5L17.5 7' }),
-        h('path', { d: 'M10.5 11v6M13.5 11v6' }),
+        text,
       );
     }
 
-    // --- confirmation dialog (single session) ----------------------------
+    /** 提示条：错误 / 警告 / 说明共用。 */
+    function banner(tone, content) {
+      const isDanger = tone === 'danger';
+      const isWarn = tone === 'warn';
+      const color = isDanger ? T.danger : isWarn ? T.warn : T.dim;
+      const bg = isDanger
+        ? 'color-mix(in srgb, ' + T.danger + ' 10%, transparent)'
+        : isWarn
+          ? 'color-mix(in srgb, ' + T.warn + ' 12%, transparent)'
+          : T.layer2;
+      return h(
+        'div',
+        {
+          style: {
+            display: 'flex',
+            gap: 8,
+            alignItems: 'flex-start',
+            padding: '10px 12px',
+            marginBottom: 12,
+            borderRadius: RADIUS.md,
+            border: '1px solid ' + (isDanger ? color : T.border),
+            background: bg,
+            color,
+            fontSize: '0.9em',
+            lineHeight: 1.6,
+          },
+        },
+        content,
+      );
+    }
+    /**
+     * 单个会话的删除确认框（从会话右键菜单进入）。
+     *
+     * 两处关键行为：
+     * 1. 成功删除后**不刷新整页**。以前这里写的是 `window.location.reload()`，
+     *    用户看到的就是「删完页面白一下、回到启动状态」——那既丢掉了正在编辑的
+     *    输入，也让侧栏迟迟不更新显得像没生效。现在改为由宿主推送
+     *    `api-session/removed`，界面自己把行去掉。
+     * 2. 成功与否都给一条明确提示：删除不会静默结束。
+     */
     function ConfirmDialog(props) {
-      const { sessionId, title, onClose } = props;
+      const { sessionId, title, onClose, onDeleted } = props;
       const [stat, setStat] = React.useState(null);
       const [statState, setStatState] = React.useState('loading');
       const [drillDone, setDrillDone] = React.useState(true);
@@ -275,146 +772,150 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setError('');
         try {
-          await post('/cleanup/session/delete', { id: sessionId, backup, export: exportMd });
-          window.location.reload();
+          const result = await post('/cleanup/session/delete', {
+            id: sessionId,
+            backup,
+            export: exportMd,
+          });
+          toast(backup ? TEXT.deletedToast : TEXT.deletedNoBackupToast, 'success');
+          if (typeof onDeleted === 'function') onDeleted(result);
+          onClose();
         } catch (cause) {
           setBusy(false);
-          setError(cause.message);
+          const message = cause.message || String(cause);
+          setError(message);
+          // 202（排进延后队列）不是失败，用中性提示，别让用户以为删坏了。
+          toast(message, 'danger');
         }
       };
 
+      const rows = statsRows(stat);
+
       return h(
         'div',
-        { style: overlay, onClick: (e) => e.target === e.currentTarget && onClose() },
+        { style: overlay, onClick: (e) => e.target === e.currentTarget && !busy && onClose() },
         h(
           'div',
           { style: { ...sheet, width: 'min(520px, 100%)' } },
-          h('div', { style: head }, h(TrashIcon, {}), h('strong', {}, TEXT.confirmTitle)),
+          h(
+            'div',
+            { style: { ...head, borderBottom: '1px solid ' + T.border } },
+            h('span', { style: { color: T.danger, display: 'flex' } }, h(TrashIcon, { size: 18 })),
+            h('div', { style: { flex: '1 1 auto', minWidth: 0 } },
+              h('div', { style: { fontWeight: 600 } }, TEXT.confirmTitle),
+              h(
+                'div',
+                {
+                  title: (stat && stat.title) || title || sessionId,
+                  style: {
+                    fontSize: '0.85em',
+                    color: T.dim,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  },
+                },
+                (stat && stat.title) || title || sessionId,
+              ),
+            ),
+            h(Btn, { kind: 'ghost', size: 'sm', onClick: onClose, disabled: busy, title: TEXT.cancel }, h(CloseIcon, {})),
+          ),
           h(
             'div',
             { style: bodyStyle },
-            h('div', { style: { marginBottom: 12 } }, (stat && stat.title) || title || sessionId),
             stat
-              ? h(
-                  'ul',
-                  { style: { margin: '0 0 14px', paddingLeft: 18, color: 'var(--dsw-alias-text-secondary, #666)' } },
-                  h('li', {}, `${TEXT.size}: ${bytes(stat.sizeBytes)}`),
-                  h('li', {}, `${TEXT.lastActive}: ${when(stat.lastActive)}`),
-                  h('li', {}, `${TEXT.files}: ${stat.fileCount}`),
-                )
-              : h(
-                  'div',
-                  { style: { opacity: 0.6, marginBottom: 14 } },
-                  statState === 'loading' ? TEXT.loading : TEXT.statUnavailable,
-                ),
-            h(
-              'label',
-              { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 } },
-              h('input', { type: 'checkbox', checked: backup, onChange: (e) => setBackup(e.target.checked) }),
-              h('span', {}, TEXT.backup),
-            ),
-            h(
-              'label',
-              { style: { display: 'flex', gap: 8, alignItems: 'center' } },
-              h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
-              h('span', {}, TEXT.export),
-            ),
-            !drillDone && !busy
               ? h(
                   'div',
                   {
                     style: {
-                      marginTop: 12,
-                      padding: '8px 10px',
-                      borderRadius: 6,
-                      lineHeight: 1.5,
-                      background: 'var(--dsw-alias-bg-warning, rgba(224,160,32,0.14))',
-                      color: 'var(--dsw-alias-text-warning, #8a6100)',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 8,
+                      marginBottom: 14,
                     },
                   },
-                  TEXT.drillHint,
+                  rows.map((row) =>
+                    h(
+                      'div',
+                      {
+                        key: row.label,
+                        style: {
+                          padding: '8px 10px',
+                          borderRadius: RADIUS.md,
+                          background: T.layer2,
+                          border: '1px solid ' + T.border,
+                        },
+                      },
+                      h('div', { style: { fontSize: '0.8em', color: T.dim } }, row.label),
+                      h('div', { style: { fontWeight: 600, marginTop: 2, wordBreak: 'break-all' } }, row.value),
+                    ),
+                  ),
                 )
+              : h('div', { style: { color: T.dim, marginBottom: 14 } }, statState === 'loading' ? TEXT.loading : TEXT.statUnavailable),
+            h(
+              'label',
+              { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, cursor: 'pointer' } },
+              h('input', { type: 'checkbox', checked: backup, onChange: (e) => setBackup(e.target.checked) }),
+              h('span', {}, TEXT.backup),
+            ),
+            !backup
+              ? h('div', { style: { fontSize: '0.85em', color: T.danger, marginBottom: 8 } }, TEXT.keepBackupHint)
               : null,
-            error ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginTop: 12 } }, `${TEXT.failed}: ${error}`) : null,
+            h(
+              'label',
+              { style: { display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' } },
+              h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
+              h('span', {}, TEXT.export),
+            ),
+            !drillDone && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.drillHint)) : null,
+            error ? h('div', { style: { marginTop: 14 } }, banner('danger', `${TEXT.failed}：${error}`)) : null,
           ),
           h(
             'div',
             { style: foot },
-            h('button', { type: 'button', style: button(), onClick: onClose, disabled: busy }, TEXT.cancel),
-            h('button', { type: 'button', style: button('primary'), onClick: submit, disabled: busy }, busy ? '…' : TEXT.confirm),
+            h(Btn, { kind: 'ghost', onClick: onClose, disabled: busy }, TEXT.cancel),
+            h(Btn, { kind: 'primary', onClick: submit, disabled: busy }, busy ? '…' : TEXT.confirm),
           ),
         ),
       );
     }
 
-    // --- management panel -------------------------------------------------
-    function cell(text, opts) {
-      return h('td', { style: { padding: '6px 8px', ...(opts || {}) } }, text);
+    /** 确认框里的三个统计格：体积 / 最后活动 / 文件数。 */
+    function statsRows(stat) {
+      if (!stat) return [];
+      return [
+        { label: TEXT.size, value: bytes(stat.sizeBytes) },
+        { label: TEXT.lastActive, value: when(stat.lastActive) },
+        { label: TEXT.files, value: String(stat.fileCount || 0) },
+      ];
     }
-
+    /**
+     * 管理面板。
+     *
+     * 三种承载方式：
+     *  - `page`  —— 左栏面板的中央页（铺满、无卡片边框、无关闭按钮）
+     *  - `inline` —— 其它容器里就地展开的卡片（不盖遮罩）
+     *  - 都不传 —— 弹窗
+     */
     function Panel(props) {
-      const { onClose } = props;
+      // `page` 不能直接用这个 prop 名：函数体里已经有分页状态 `[page, setPage]`，
+      // 同一作用域重复声明是 SyntaxError，整个 client.js 都加载不起来。
+      const { onClose, inline, page: asPage } = props;
       const [tab, setTab] = React.useState('sessions');
       const [state, setState] = React.useState(null);
       const [picked, setPicked] = React.useState({});
       const [busy, setBusy] = React.useState(false);
       const [error, setError] = React.useState('');
+      const [notice, setNotice] = React.useState('');
       const [query, setQuery] = React.useState('');
       const [sortBy, setSortBy] = React.useState('recent');
-
-      // 分页：每页 100 条。服务端只对当前页读血缘，403 个会话从 875 ms 降到约 120 ms。
-      const PAGE_SIZE = 100;
       const [page, setPage] = React.useState(0);
       const [usage, setUsage] = React.useState(null);
+      const [targets, setTargets] = React.useState([]);
+      const [menuOpen, setMenuOpen] = React.useState(false);
 
-      /** 按需统计 token：传一批 id，结果并进 usage。 */
-      const loadUsage = React.useCallback((ids) => {
-        if (!ids || !ids.length) return;
-        setBusy(true);
-        post('/cleanup/usage', { ids })
-          .then((payload) => {
-            setUsage((prev) => ({ ...(prev || {}), ...(payload.usage || {}) }));
-          })
-          .catch((cause) => setError(cause.message))
-          .finally(() => setBusy(false));
-      }, []);
-
-      /** 清空整个工作区：先 dryRun 预览，确认后带 force 再执行。 */
-      const clearWorkspace = React.useCallback(
-        (key) => {
-          setBusy(true);
-          post('/cleanup/workspace/clear', { key })
-            .then((preview) => {
-              const total = preview.total || 0;
-              const freed = preview.freedBytes || 0;
-              if (!total) {
-                setBusy(false);
-                window.alert(`该工作区没有可删除的会话（共 ${total} 个）。`);
-                return;
-              }
-              const ok = window.confirm(
-                `即将删除工作区「${key}」下的 ${total} 个会话，释放约 ${bytes(freed)}。\n\n` +
-                  '删除前每个会话都会备份到回收站，可在「回收站」页签还原。确定继续？',
-              );
-              if (!ok) {
-                setBusy(false);
-                return;
-              }
-              return post('/cleanup/workspace/clear', { key, force: true }).then((result) => {
-                window.alert(
-                  `已删除 ${result.deleted || 0} 个会话，释放 ${bytes(result.freedBytes || 0)}。` +
-                    (result.failed && result.failed.length ? `\n失败 ${result.failed.length} 个。` : ''),
-                );
-                reload();
-              });
-            })
-            .catch((cause) => {
-              setError(cause.message);
-              setBusy(false);
-            });
-        },
-        [reload],
-      );
+      // 分页：每页 100 条。服务端只对当前页读血缘，几百个会话时才不会卡。
+      const PAGE_SIZE = 100;
 
       const reload = React.useCallback(
         (targetPage) => {
@@ -432,6 +933,16 @@ window.__ModuleLoader__.load({
         [page],
       );
 
+      React.useEffect(() => {
+        reload();
+      }, [reload]);
+
+      React.useEffect(() => {
+        getOpenTargets()
+          .then((rows) => setTargets(rows))
+          .catch(() => setTargets([]));
+      }, []);
+
       const goPage = React.useCallback(
         (next) => {
           setPage(next);
@@ -440,24 +951,71 @@ window.__ModuleLoader__.load({
         [reload],
       );
 
-      React.useEffect(() => {
-        reload();
-      }, [reload]);
-
-      const selected = Object.keys(picked).filter((k) => picked[k]);
-
-      const run = async (fn) => {
+      /** 跑一个动作：统一处理 busy / 错误 / 局部刷新 / 成功提示。 */
+      const run = async (fn, after) => {
         setBusy(true);
         setError('');
+        setNotice('');
         try {
-          await fn();
+          const result = await fn();
+          if (after) {
+            const text = after(result);
+            if (text) {
+              setNotice(text);
+              toast(text, 'success');
+            }
+          }
           reload();
         } catch (cause) {
-          setError(cause.message);
+          const message = (cause && cause.message) || String(cause);
+          setError(message);
           setBusy(false);
         }
       };
 
+      const loadUsage = React.useCallback((ids) => {
+        if (!ids || !ids.length) return;
+        setBusy(true);
+        post('/cleanup/usage', { ids })
+          .then((payload) => setUsage((prev) => ({ ...(prev || {}), ...(payload.usage || {}) })))
+          .catch((cause) => setError(cause.message))
+          .finally(() => setBusy(false));
+      }, []);
+
+      const clearWorkspace = (key) => {
+        setBusy(true);
+        setError('');
+        post('/cleanup/workspace/clear', { key })
+          .then((preview) => {
+            const total = preview.total || 0;
+            if (!total) {
+              setBusy(false);
+              setNotice(`该工作区没有可删除的会话。`);
+              return;
+            }
+            const ok = window.confirm(
+              `即将删除工作区「${key}」下的 ${total} 个会话，释放约 ${bytes(preview.freedBytes || 0)}。\n\n` +
+                '删除前每个会话都会备份到回收站，可在「回收站」还原。确定继续？',
+            );
+            if (!ok) {
+              setBusy(false);
+              return;
+            }
+            return post('/cleanup/workspace/clear', { key, force: true }).then((result) => {
+              const text = TEXT.clearedToast.replace('{}', String(result.deleted || 0));
+              setNotice(text);
+              toast(text, 'success');
+              if (result.failed && result.failed.length) setError(`有 ${result.failed.length} 个会话删除失败。`);
+              reload();
+            });
+          })
+          .catch((cause) => {
+            setError(cause.message);
+            setBusy(false);
+          });
+      };
+
+      const selected = Object.keys(picked).filter((k) => picked[k]);
       const trash = (state && state.trash) || [];
       const retention = (state && state.retention) || null;
       const sessions = (state && state.sessions) || [];
@@ -465,7 +1023,7 @@ window.__ModuleLoader__.load({
       const health = (state && state.health) || null;
       const deferred = (state && state.deferred) || [];
       const deferredRun = (state && state.deferredRun) || null;
-      const audit = (state && state.audit) || [];
+      const auditRows = (state && state.audit) || [];
       const lock = (state && state.lock) || null;
       const pageInfo = (state && state.page) || { offset: 0, limit: PAGE_SIZE, total: 0 };
       const pageCount = Math.max(1, Math.ceil((pageInfo.total || 0) / PAGE_SIZE));
@@ -490,8 +1048,8 @@ window.__ModuleLoader__.load({
 
       /**
        * 分支会话的 id 集合。
-       * 只用来加视觉标记——`parentSessionId` 是单向引用，父级可能已被删除，
-       * 所以不画树，只标出「这是分支会话」。
+       * 只用来加视觉标记——`parentSessionId` 是单向引用，父级可能已删除，
+       * 所以不画树，只标「这是分支会话」。
        */
       const childIds = React.useMemo(() => {
         const set = new Set();
@@ -499,446 +1057,326 @@ window.__ModuleLoader__.load({
         return set;
       }, [sessions]);
 
-      const grid = {
-        width: '100%',
-        borderCollapse: 'collapse',
-        fontSize: '1em',
-      };
-      const headCell = {
-        textAlign: 'left',
-        padding: '6px 8px',
-        borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.25))',
-        fontWeight: 600,
-        opacity: 0.75,
-        position: 'sticky',
-        top: 0,
-        background: 'var(--dsw-alias-bg-primary, #fff)',
-      };
+      const tabs = [
+        { id: 'sessions', label: TEXT.sessionsTab },
+        { id: 'trash', label: TEXT.trashTab, badge: trash.length || 0 },
+        { id: 'deferred', label: TEXT.deferredTab, badge: deferred.length || 0 },
+        { id: 'audit', label: TEXT.auditTab },
+        { id: 'overview', label: TEXT.overviewTab },
+      ];
 
-      return h(
+      const header = h(
         'div',
-        { style: overlay, onClick: (e) => e.target === e.currentTarget && onClose() },
+        { style: { ...head, flexWrap: 'wrap' } },
+        h('span', { style: { color: T.dim, display: 'flex' } }, h(TrashIcon, { size: 18 })),
         h(
           'div',
-          { style: sheet },
+          { style: { flex: '1 1 220px', minWidth: 0 } },
+          h('div', { style: { fontWeight: 600, fontSize: '1.02em' } }, TEXT.panelTitle),
           h(
             'div',
-            { style: head },
-            h(TrashIcon, {}),
-            h('strong', { style: { flex: '1 1 auto' } }, TEXT.panelTitle),
-            h(
-              'span',
-              { style: { fontSize: '0.9em', opacity: 0.65 } },
-              `${sessions.length} 个会话 · ${bytes(summary.sessionBytes || 0)}　|　回收站 ${trash.length} 份 · ${bytes(summary.trashBytes || 0)}`,
-            ),
+            { style: { fontSize: '0.82em', color: T.dim, marginTop: 2 } },
+            TEXT.panelSubtitle,
           ),
+        ),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', position: 'relative' } },
           h(
-            'div',
-            { style: bodyStyle },
-            h(
-              'div',
-              { style: { display: 'flex', gap: 8, marginBottom: 12 } },
-              h(
-                'button',
-                { type: 'button', style: button(tab === 'sessions' ? 'danger' : ''), onClick: () => setTab('sessions') },
-                TEXT.sessionsTab,
-              ),
-              h(
-                'button',
-                { type: 'button', style: button(tab === 'trash' ? 'danger' : ''), onClick: () => setTab('trash') },
-                TEXT.trashTab,
-              ),
-              h(
-                'button',
-                { type: 'button', style: button(tab === 'deferred' ? 'danger' : ''), onClick: () => setTab('deferred') },
-                TEXT.deferredTab + (deferred.length ? ` (${deferred.length})` : ''),
-              ),
-              h(
-                'button',
-                { type: 'button', style: button(tab === 'audit' ? 'danger' : ''), onClick: () => setTab('audit') },
-                TEXT.auditTab,
-              ),
-              h(
-                'button',
-                { type: 'button', style: button(tab === 'overview' ? 'danger' : ''), onClick: () => setTab('overview') },
-                TEXT.overviewTab,
-              ),
-              h('span', { style: { flex: '1 1 auto' } }),
-              tab === 'sessions' && sessions.length
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: button(),
-                      disabled: busy,
-                      title: '勾选小于 100 KB 且 7 天没有活动的会话',
-                      onClick: () => {
-                        const cutoff = Date.now() - 7 * 86400000;
-                        const next = {};
-                        for (const s of sessions) {
-                          if (s.sizeBytes < 100 * 1024 && s.lastActive < cutoff) next[s.id] = true;
-                        }
-                        setPicked(next);
-                      },
-                    },
-                    TEXT.pickEmpty,
-                  )
-                : null,
-              tab === 'sessions' && sessions.length
-                ? h('input', {
-                    type: 'search',
-                    value: query,
-                    placeholder: TEXT.searchHint,
-                    onChange: (e) => setQuery(e.target.value),
-                    style: {
-                      width: '150px',
-                      padding: '4px 8px',
-                      border: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.35))',
-                      borderRadius: '6px',
-                      background: 'transparent',
-                      color: 'inherit',
-                      font: 'inherit',
-                    },
-                  })
-                : null,
-              tab === 'sessions' && sessions.length
-                ? h(
-                    'select',
-                    {
-                      value: sortBy,
-                      onChange: (e) => setSortBy(e.target.value),
-                      style: {
-                        padding: '4px 6px',
-                        border: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.35))',
-                        borderRadius: '6px',
-                        background: 'transparent',
-                        color: 'inherit',
-                        font: 'inherit',
-                      },
-                    },
-                    h('option', { value: 'recent' }, TEXT.sortRecent),
-                    h('option', { value: 'size' }, TEXT.sortSize),
-                    h('option', { value: 'title' }, TEXT.sortTitle),
-                  )
-                : null,
-              selected.length
-                ? h('span', { style: { fontSize: '0.9em', opacity: 0.7, alignSelf: 'center' } }, `${selected.length} 项 · ${bytes(pickedBytes)}`)
-                : null,
-              selected.length
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: button(),
-                      disabled: busy,
-                      onClick: () =>
-                        run(async () => {
-                          const parts = [];
-                          for (const id of selected) {
-                            const row = await post('/cleanup/session/export', { id });
-                            if (row && row.markdown) parts.push(row.markdown);
-                          }
-                          if (!parts.length) throw new Error(TEXT.noExport);
-                          const blob = new Blob([parts.join('\n\n---\n\n')], { type: 'text/markdown;charset=utf-8' });
-                          const url = URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = `sessions-${Date.now()}.md`;
-                          link.click();
-                          URL.revokeObjectURL(url);
-                        }),
-                    },
-                    TEXT.exportSelected,
-                  )
-                : null,
-              selected.length
-                ? h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: button('primary'),
-                      disabled: busy,
-                      onClick: () => {
-                        if (selected.length > 50 && !window.confirm(TEXT.bulkConfirm.replace('{}', String(selected.length)))) return;
-                        run(async () => {
-                          await post('/cleanup/batch', { ids: selected });
-                        });
-                      },
-                    },
-                    `${TEXT.deleteSelected} (${selected.length})`,
-                  )
-                : null,
-            ),
-            error
-              ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginBottom: 10 } }, `${TEXT.failed}: ${error}`)
-              : null,
-            health && !health.ok
-              ? h(
-                  'div',
-                  {
-                    style: {
-                      color: 'var(--dsw-alias-text-danger, #d14343)',
-                      background: 'var(--dsw-alias-bg-secondary, rgba(127,127,127,0.08))',
-                      borderRadius: '6px',
-                      padding: '8px 10px',
-                      marginBottom: 10,
-                    },
+            Btn,
+            { kind: 'ghost', size: 'sm', disabled: !targets.length, onClick: () => setMenuOpen((v) => !v), title: TEXT.openFolder },
+            TEXT.openFolder,
+          ),
+          menuOpen && targets.length
+            ? h(
+                'div',
+                {
+                  style: {
+                    position: 'absolute',
+                    top: '100%',
+                    right: 0,
+                    marginTop: 6,
+                    zIndex: 5,
+                    minWidth: 200,
+                    padding: 4,
+                    borderRadius: RADIUS.md,
+                    border: '1px solid ' + T.border,
+                    background: T.overlay,
+                    boxShadow: '0 12px 30px rgba(0,0,0,0.2)',
                   },
-                  TEXT.healthWarn,
-                  h('div', { style: { fontSize: '0.9em', opacity: 0.8, marginTop: 4 } }, (health.issues || []).join('；')),
-                )
-              : null,
-            tab === 'sessions'
-              ? sessions.length === 0
-                ? h('div', { style: { opacity: 0.6 } }, TEXT.empty)
-                : visible.length === 0
-                  ? h('div', { style: { opacity: 0.6 } }, TEXT.noMatch)
-                  : h(
-                    'table',
-                    { style: grid },
-                    h('thead', {}, h('tr', {}, h('th', { style: headCell }), h('th', { style: headCell }, '会话'), h('th', { style: headCell }, TEXT.size), h('th', { style: headCell }, TEXT.lastActive))),
-                    h(
-                      'tbody',
-                      {},
-                      visible.map((s) =>
-                        h(
-                          'tr',
-                          { key: s.id, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-                          cell(
-                            h('input', {
-                              type: 'checkbox',
-                              checked: !!picked[s.id],
-                              onChange: (e) => setPicked((prev) => ({ ...prev, [s.id]: e.target.checked })),
-                            }),
-                          ),
-                          cell(
-                            h(
-                              'span',
-                              {
-                                title: (s.parentSessionId
-                                  ? `分支会话，父级 ${s.parentSessionId}${sessions.some((x) => x.id === s.parentSessionId) ? '' : '（已删除）'}\n`
-                                  : '') + (s.title ? `${s.title}\n${s.id}` : s.id),
-                                style: {
-                                  display: 'inline-block',
-                                  maxWidth: '320px',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                  verticalAlign: 'bottom',
-                                },
-                              },
-                              childIds.has(s.id)
-                                ? h('span', { key: 'mark', style: { opacity: 0.5, marginRight: 4 } }, '└')
-                                : null,
-                              s.title || s.id.slice(0, 8),
-                            ),
-                          ),
-                          cell(bytes(s.sizeBytes)),
-                          cell(when(s.lastActive)),
-                        ),
-                      ),
-                    ),
-                  )
-              : trash.length === 0
-                ? h('div', { style: { opacity: 0.6 } }, TEXT.emptyTrash)
-                : h(
-                    'table',
-                    { style: grid },
-                    h('thead', {}, h('tr', {}, h('th', { style: headCell }, '备份'), h('th', { style: headCell }, '会话'), h('th', { style: headCell }, TEXT.size), h('th', { style: headCell }, TEXT.lastActive), h('th', { style: headCell }))),
-                    h(
-                      'tbody',
-                      {},
-                      trash.map((t) =>
-                        h(
-                          'tr',
-                          { key: t.entry, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-                          cell(h('span', { style: { fontFamily: 'monospace', fontSize: '0.9em' } }, t.entry)),
-                          cell(String(t.sessions)),
-                          cell(bytes(t.sizeBytes)),
-                          cell(when(t.createdAt)),
-                          cell(
-                            h(
-                              'span',
-                              { style: { display: 'flex', gap: 6 } },
-                              h('button', { type: 'button', style: button(), disabled: busy, onClick: () => run(() => post('/cleanup/trash/restore', { entry: t.entry })) }, TEXT.restore),
-                              h(
-                                'button',
-                                {
-                                  type: 'button',
-                                  style: button('danger'),
-                                  disabled: busy,
-                                  onClick: () => {
-                                    if (window.confirm(TEXT.purgeConfirm)) run(() => post('/cleanup/trash/purge', { entry: t.entry }));
-                                  },
-                                },
-                                TEXT.purge,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                },
+                targets.map((t) =>
+                  h(
+                    'button',
+                    {
+                      key: t.path,
+                      type: 'button',
+                      title: t.path,
+                      onClick: () => {
+                        setMenuOpen(false);
+                        openFolder(t.path).catch((cause) => setError(cause.message));
+                      },
+                      style: {
+                        display: 'block',
+                        width: '100%',
+                        textAlign: 'left',
+                        padding: '6px 10px',
+                        border: 0,
+                        borderRadius: RADIUS.sm,
+                        background: 'transparent',
+                        color: T.text,
+                        font: 'inherit',
+                        fontSize: '0.9em',
+                        cursor: 'pointer',
+                      },
+                    },
+                    t.label,
                   ),
-          ),
-          tab === 'trash' && retention
-            ? h('div', { style: hintStyle }, retentionText(retention))
+                ),
+              )
             : null,
+          h(Btn, { kind: 'ghost', size: 'sm', disabled: busy, onClick: () => reload() }, busy ? TEXT.loading : TEXT.refresh),
+          inline || asPage ? null : h(Btn, { kind: 'ghost', size: 'sm', onClick: onClose, title: TEXT.close }, h(CloseIcon, {})),
+        ),
+      );
+
+      const stats = h(
+        'div',
+        { style: { display: 'flex', gap: 10, flexWrap: 'wrap', padding: '12px 20px 0' } },
+        h(Stat, { label: TEXT.overviewSessions, value: String(summary.sessionCount || 0), hint: `${bytes(summary.sessionBytes || 0)}（当前页）` }),
+        h(Stat, {
+          label: TEXT.trashTab,
+          value: `${summary.trashCount || 0} 份`,
+          hint: `${summary.trashSessions || 0} 个会话 · ${bytes(summary.trashBytes || 0)}`,
+        }),
+        h(Stat, {
+          label: TEXT.overviewHealth,
+          value: health && health.ok ? TEXT.overviewHealthy : TEXT.overviewBroken,
+          tone: health && health.ok ? undefined : 'danger',
+        }),
+        h(Stat, {
+          label: TEXT.overviewLock,
+          value: lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree,
+          tone: lock && lock.held ? 'warn' : undefined,
+          hint: retention && retention.days ? TEXT.retentionOn.replace('{}', String(retention.days)) : TEXT.retentionOff,
+        }),
+      );
+
+      const tabBar = h('div', { style: { padding: '12px 20px 0' } }, h(Tabs, { items: tabs, value: tab, onChange: setTab }));
+
+      const notices = [];
+      if (error) notices.push(h('div', { key: 'err' }, banner('danger', `${TEXT.failed}：${error}`)));
+      if (notice) notices.push(h('div', { key: 'ok' }, banner('info', notice)));
+      if (health && health.ok === false) {
+        notices.push(
+          h('div', { key: 'health' }, banner('danger', [TEXT.healthWarn, h('div', { key: 'l', style: { fontSize: '0.92em' } }, (health.issues || []).join('；'))])),
+        );
+      }
+
+      let body;
+      if (!state) {
+        body = h('div', { style: { padding: '40px 0', textAlign: 'center', color: T.dim } }, TEXT.loading);
+      } else if (tab === 'sessions') {
+        body = renderSessions();
+      } else if (tab === 'trash') {
+        body = renderTrash();
+      } else if (tab === 'deferred') {
+        body = renderDeferred();
+      } else if (tab === 'audit') {
+        body = renderAudit();
+      } else {
+        body = renderOverview();
+      }
+
+      // 中央页不套卡片：边框、圆角、阴影在整列里都是多余的，撑满高度让表格自己滚。
+      const containerStyle = asPage
+        ? { ...cardStyle('100%'), maxHeight: 'none', height: '100%', borderRadius: 0, border: 'none', boxShadow: 'none', background: T.bg }
+        : inline
+          ? { ...cardStyle('100%'), maxHeight: 'none', marginTop: 12 }
+          : sheet;
+
+      const content = h(
+        'div',
+        { style: containerStyle },
+        header,
+        stats,
+        tabBar,
+        h('div', { style: { ...bodyStyle, paddingTop: 12 } }, notices, body),
+        h(
+          'div',
+          { style: foot },
           h(
             'div',
-            { style: foot },
+            { style: { marginRight: 'auto', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
             tab === 'trash' && trash.length
               ? h(
-                  'button',
+                  Btn,
                   {
-                    type: 'button',
-                    style: button('danger'),
+                    kind: 'danger',
+                    size: 'sm',
                     disabled: busy,
                     onClick: () => {
-                      if (window.confirm(TEXT.purgeConfirm)) run(() => post('/cleanup/trash/purge', { all: true }));
+                      if (window.confirm(TEXT.purgeConfirm)) {
+                        run(() => post('/cleanup/trash/purge', { all: true }), (r) =>
+                          TEXT.purgedToast.replace('{}', String((r && r.removed) || trash.length)),
+                        );
+                      }
                     },
                   },
                   TEXT.purgeAll,
                 )
               : null,
-            tab === 'deferred' ? renderDeferred(deferred, deferredRun, run, busy) : null,
-            tab === 'audit' ? renderAudit(audit) : null,
-            tab === 'overview' ? renderOverview(summary, sessions, trash, health, lock, usage, loadUsage, clearWorkspace, busy) : null,
-            tab === 'sessions' && pageCount > 1
+            tab === 'deferred' && deferred.length
+              ? h(Btn, { kind: 'default', size: 'sm', disabled: busy, onClick: () => run(() => post('/cleanup/deferred/run', {})) }, TEXT.deferredRetry)
+              : null,
+            tab === 'deferred' && deferred.length
               ? h(
-                  'div',
-                  { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: '0.9em' } },
-                  h('button', { type: 'button', style: button(), disabled: busy || page === 0, onClick: () => goPage(page - 1) }, '上一页'),
-                  h('span', { style: { opacity: 0.75 } }, `第 ${page + 1} / ${pageCount} 页 · 共 ${pageInfo.total} 个会话`),
-                  h('button', { type: 'button', style: button(), disabled: busy || page >= pageCount - 1, onClick: () => goPage(page + 1) }, '下一页'),
+                  Btn,
+                  {
+                    kind: 'danger',
+                    size: 'sm',
+                    disabled: busy,
+                    onClick: () => run(() => post('/cleanup/deferred/drop', { all: true })),
+                  },
+                  TEXT.deferredDropAll,
                 )
               : null,
-            h('button', { type: 'button', style: button(), onClick: () => reload(), disabled: busy }, busy ? TEXT.loading : '刷新'),
-            h('button', { type: 'button', style: button('primary'), onClick: onClose }, '关闭'),
+            tab === 'sessions' && selected.length
+              ? h('span', { style: { fontSize: '0.85em', color: T.dim } }, `${TEXT.selected} ${selected.length} · ${bytes(pickedBytes)}`)
+              : null,
+            tab === 'sessions' && selected.length
+              ? h(
+                  Btn,
+                  {
+                    kind: 'default',
+                    size: 'sm',
+                    disabled: busy,
+                    onClick: () =>
+                      run(async () => {
+                        const parts = [];
+                        for (const id of selected) {
+                          const row = await post('/cleanup/session/export', { id });
+                          if (row && row.markdown) parts.push(row.markdown);
+                        }
+                        if (!parts.length) throw new Error(TEXT.noExport);
+                        const blob = new Blob([parts.join('\n\n---\n\n')], { type: 'text/markdown;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = `sessions-${Date.now()}.md`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      }),
+                  },
+                  TEXT.exportSelected,
+                )
+              : null,
+            tab === 'sessions' && selected.length
+              ? h(
+                  Btn,
+                  {
+                    kind: 'primary',
+                    size: 'sm',
+                    disabled: busy,
+                    onClick: () => {
+                      if (selected.length > 50 && !window.confirm(TEXT.bulkConfirm.replace('{}', String(selected.length)))) return;
+                      run(
+                        () => post('/cleanup/batch', { ids: selected }),
+                        (r) => TEXT.deletedManyToast.replace('{}', String((r && r.deleted) || selected.length)),
+                      );
+                    },
+                  },
+                  `${TEXT.deleteSelected} (${selected.length})`,
+                )
+              : null,
           ),
+          tab === 'sessions' && pageCount > 1
+            ? h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.85em', color: T.dim } },
+                h(Btn, { kind: 'ghost', size: 'sm', disabled: busy || page === 0, onClick: () => goPage(page - 1) }, '上一页'),
+                h('span', {}, `${page + 1} / ${pageCount} · 共 ${pageInfo.total}`),
+                h(Btn, { kind: 'ghost', size: 'sm', disabled: busy || page >= pageCount - 1, onClick: () => goPage(page + 1) }, '下一页'),
+              )
+            : null,
+          inline || asPage ? null : h(Btn, { kind: 'ghost', onClick: onClose }, TEXT.close),
         ),
       );
-    }
 
-    /* ---------- 三个新页签 ---------- */
-
-    function renderDeferred(rows, runInfo, run, busy) {
-      if (!rows.length) return h('div', { style: { opacity: 0.65 } }, TEXT.deferredEmpty);
-      const failed = runInfo && runInfo.failed ? runInfo.failed.length : 0;
+      if (inline || asPage) return content;
       return h(
         'div',
-        {},
-        runInfo && (runInfo.tried || failed)
-          ? h(
-              'div',
-              { style: { fontSize: '0.9em', opacity: 0.75, marginBottom: 10 } },
-              `本次尝试 ${runInfo.tried} 项，成功 ${runInfo.succeeded} 项，仍排队 ${runInfo.remained} 项` +
-                (failed ? `，失败 ${failed} 项` : ''),
-            )
-          : null,
-        h(
-          'div',
-          { style: { display: 'flex', gap: 8, marginBottom: 10 } },
-          h('button', { type: 'button', style: button(), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/run', {})) }, TEXT.deferredRetry),
-          h('button', { type: 'button', style: button('danger'), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/drop', { all: true })) }, TEXT.deferredDropAll),
-        ),
-        h(
-          'table',
-          { style: grid },
-          h('thead', {}, h('tr', {}, h('th', { style: headCell }, '会话'), h('th', { style: headCell }, '原因'), h('th', { style: headCell }, '入队时间'), h('th', { style: headCell }, ''))),
-          h(
-            'tbody',
-            {},
-            rows.map((d) =>
-              h(
-                'tr',
-                { key: d.id, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-                cell(d.title || d.id.slice(0, 8)),
-                cell(
-                  (d.stuck ? TEXT.deferredStuck + '：' : '') + (d.lastError || d.reason || '—'),
-                  { style: { fontSize: '0.9em', opacity: 0.8, maxWidth: 260 } },
-                ),
-                cell(when(d.enqueuedAt), { style: { fontSize: '0.9em', opacity: 0.8 } }),
-                cell(
-                  h(
-                    'button',
-                    { type: 'button', style: button('danger'), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/drop', { id: d.id })) },
-                    TEXT.deferredDrop,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        { style: overlay, onClick: (e) => e.target === e.currentTarget && !busy && onClose() },
+        content,
       );
-    }
 
-    function renderAudit(rows) {
-      if (!rows.length) return h('div', { style: { opacity: 0.65 } }, TEXT.auditEmpty);
-      return h(
-        'table',
-        { style: grid },
-        h('thead', {}, h('tr', {}, h('th', { style: headCell }, TEXT.auditWhen), h('th', { style: headCell }, TEXT.auditAction), h('th', { style: headCell }, TEXT.auditTarget), h('th', { style: headCell }, TEXT.auditResult), h('th', { style: headCell }, TEXT.auditBackup))),
-        h(
-          'tbody',
-          {},
-          rows.map((a, i) =>
-            h(
-              'tr',
-              { key: a.at + ':' + i, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-              cell(when(a.at), { style: { fontSize: '0.9em', opacity: 0.85 } }),
-              cell(a.action || '—'),
-              cell(a.title || (a.id || '').slice(0, 8), { style: { maxWidth: 240 } }),
-              cell(a.ok ? '成功' : '失败：' + (a.error || ''), { style: { color: a.ok ? undefined : 'var(--dsw-alias-text-danger, #d14343)', fontSize: '0.9em' } }),
-              cell(a.backup ? (a.backupSha ? a.backup + ' (' + a.backupSha.slice(0, 8) + ')' : a.backup) : '—', { style: { fontFamily: 'monospace', fontSize: '0.9em', opacity: 0.85 } }),
-            ),
-          ),
-        ),
-      );
-    }
+      /* ---------- 会话页 ---------- */
 
-    function renderOverview(summary, sessions, trash, health, lock, usage, onLoadUsage, onClearWorkspace, busy) {
-      const byWorkspace = {};
-      for (const s of sessions) {
-        const k = s.workspaceKey || '（未知）';
-        if (!byWorkspace[k]) byWorkspace[k] = { count: 0, bytes: 0, last: 0, tokens: 0, loaded: 0 };
-        byWorkspace[k].count += 1;
-        byWorkspace[k].bytes += s.sizeBytes || 0;
-        if (s.lastActive > byWorkspace[k].last) byWorkspace[k].last = s.lastActive;
-        const u = usage && usage[s.id];
-        if (u) {
-          byWorkspace[k].tokens += (u.inputTokens || 0) + (u.outputTokens || 0);
-          byWorkspace[k].loaded += 1;
+      function renderSessions() {
+        if (!sessions.length) {
+          return h(Empty, { title: TEXT.empty, hint: '磁盘上没有会话目录了。' });
         }
-      }
-      const rows = Object.keys(byWorkspace).sort((a, b) => byWorkspace[b].bytes - byWorkspace[a].bytes);
-      const usageLoaded = usage ? Object.keys(usage).length : 0;
-
-      return h(
-        'div',
-        {},
-        h(
+        const toolbar = h(
           'div',
-          { style: { display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.95em' } },
-          h('span', {}, `${TEXT.overviewSessions}: ${summary.sessionCount}`),
-          h('span', {}, `${TEXT.overviewBytes}: ${bytes(summary.sessionBytes)}${summary.sessionBytesScope === 'page' ? '（当前页）' : ''}`),
-          h('span', {}, `${TEXT.trashTab}: ${summary.trashCount} 份 / ${summary.trashSessions} 个会话 / ${bytes(summary.trashBytes)}`),
-          h('span', {}, `${TEXT.overviewHealth}: ${health && health.ok ? '正常' : '异常'}`),
-          h('span', {}, `${TEXT.overviewLock}: ${lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree}`),
-        ),
-        health && health.ok === false
-          ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginBottom: 10, fontSize: '0.9em' } }, '磁盘布局与预期不符：' + (health.issues || []).join('；'))
-          : null,
-        h(
-          'div',
-          { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 } },
+          { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 } },
+          h('input', {
+            type: 'search',
+            value: query,
+            placeholder: TEXT.searchHint,
+            onChange: (e) => setQuery(e.target.value),
+            style: {
+              flex: '1 1 200px',
+              maxWidth: 280,
+              padding: '6px 10px',
+              border: '1px solid ' + T.border,
+              borderRadius: RADIUS.md,
+              background: T.layer1,
+              color: 'inherit',
+              font: 'inherit',
+              fontSize: '0.9em',
+              outline: 'none',
+            },
+          }),
           h(
-            'button',
-            { type: 'button', style: button(), disabled: busy || !onLoadUsage, onClick: () => onLoadUsage && onLoadUsage(sessions.map((s) => s.id)) },
-            usageLoaded ? `已统计 ${usageLoaded} 个会话的 token，重新统计` : '统计当前页 token',
+            'select',
+            {
+              value: sortBy,
+              onChange: (e) => setSortBy(e.target.value),
+              style: {
+                padding: '6px 8px',
+                border: '1px solid ' + T.border,
+                borderRadius: RADIUS.md,
+                background: T.layer1,
+                color: 'inherit',
+                font: 'inherit',
+                fontSize: '0.9em',
+              },
+            },
+            h('option', { value: 'recent' }, TEXT.sortRecent),
+            h('option', { value: 'size' }, TEXT.sortSize),
+            h('option', { value: 'title' }, TEXT.sortTitle),
           ),
-          h('span', { style: { fontSize: '0.85em', opacity: 0.65 } }, '按需统计：扫会话日志较慢，不自动做'),
-        ),
-        h(
+          h(
+            Btn,
+            {
+              kind: 'ghost',
+              size: 'sm',
+              disabled: busy,
+              title: '勾选小于 100 KB 且 7 天没有活动的会话',
+              onClick: () => {
+                const cutoff = Date.now() - 7 * 86400000;
+                const next = {};
+                for (const s of sessions) {
+                  if (s.sizeBytes < 100 * 1024 && s.lastActive < cutoff) next[s.id] = true;
+                }
+                setPicked(next);
+              },
+            },
+            TEXT.pickEmpty,
+          ),
+        );
+
+        const table = h(
           'table',
           { style: grid },
           h(
@@ -947,75 +1385,422 @@ window.__ModuleLoader__.load({
             h(
               'tr',
               {},
-              h('th', { style: headCell }, TEXT.overviewWorkspaces),
-              h('th', { style: headCell }, TEXT.overviewSessions),
-              h('th', { style: headCell }, TEXT.overviewBytes),
-              h('th', { style: headCell }, 'Token'),
-              h('th', { style: headCell }, TEXT.overviewLastActive),
-              h('th', { style: headCell }, ''),
+              h('th', { style: { ...headCell, width: 36 } }, ''),
+              h('th', { style: headCell }, '会话'),
+              h('th', { style: { ...headCell, width: 96 } }, TEXT.size),
+              h('th', { style: { ...headCell, width: 150 } }, TEXT.lastActive),
             ),
           ),
           h(
             'tbody',
             {},
-            rows.map((k) =>
+            visible.map((s) =>
+              h(SessionRow, {
+                key: s.id,
+                row: s,
+                picked: !!picked[s.id],
+                child: childIds.has(s.id),
+                any: sessions.some((x) => x.id === s.parentSessionId),
+                onToggle: (on) => setPicked((prev) => ({ ...prev, [s.id]: on })),
+              }),
+            ),
+          ),
+        );
+
+        return h(
+          React.Fragment,
+          {},
+          toolbar,
+          visible.length === 0 ? h(Empty, { title: TEXT.noMatch, hint: `共 ${sessions.length} 个会话，换个关键词试试。` }) : table,
+        );
+      }
+
+      /* ---------- 回收站页 ---------- */
+
+      function renderTrash() {
+        if (!trash.length) return h(Empty, { title: TEXT.emptyTrash, hint: '删除会话时勾选「删除前备份到回收站」，备份会出现在这里。' });
+        return h(
+          React.Fragment,
+          {},
+          retention
+            ? h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, retentionText(retention))
+            : null,
+          h(
+            'table',
+            { style: grid },
+            h(
+              'thead',
+              {},
               h(
                 'tr',
-                { key: k, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-                cell(k, { style: { fontFamily: 'monospace', fontSize: '0.85em', maxWidth: 300 } }),
-                cell(String(byWorkspace[k].count)),
-                cell(bytes(byWorkspace[k].bytes)),
-                cell(
-                  byWorkspace[k].loaded
-                    ? byWorkspace[k].tokens.toLocaleString('zh')
-                    : '—',
-                  { style: { fontSize: '0.9em', opacity: byWorkspace[k].loaded ? 1 : 0.5 } },
-                ),
-                cell(when(byWorkspace[k].last), { style: { fontSize: '0.9em', opacity: 0.85 } }),
-                cell(
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      style: button('danger'),
-                      disabled: busy || !onClearWorkspace,
-                      title: '先预览，再确认删除整个工作区的会话',
-                      onClick: () => onClearWorkspace && onClearWorkspace(k),
-                    },
-                    '清空工作区',
+                {},
+                h('th', { style: headCell }, '备份'),
+                h('th', { style: { ...headCell, width: 80 } }, TEXT.sessionsTab),
+                h('th', { style: { ...headCell, width: 96 } }, TEXT.size),
+                h('th', { style: { ...headCell, width: 150 } }, TEXT.lastActive),
+                h('th', { style: { ...headCell, width: 170 } }, ''),
+              ),
+            ),
+            h(
+              'tbody',
+              {},
+              trash.map((t, i) =>
+                h(
+                  'tr',
+                  { key: t.entry },
+                  cell(h('span', { style: { fontFamily: MONO, fontSize: '0.88em' } }, t.entry)),
+                  cell(String(t.sessions)),
+                  cell(bytes(t.sizeBytes)),
+                  cell(when(t.createdAt), { style: { color: T.dim, fontSize: '0.88em' } }),
+                  cell(
+                    h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
+                      h(
+                        Btn,
+                        {
+                          kind: 'default',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () =>
+                            run(() => post('/cleanup/trash/restore', { entry: t.entry }), (r) => {
+                              const rows = (r && r.restored) || [];
+                              const ok = rows.filter((x) => x.ok).length;
+                              return ok ? TEXT.restoredToast.replace('{}', String(ok)) : TEXT.restoreNoneToast;
+                            }),
+                        },
+                        TEXT.restore,
+                      ),
+                      h(
+                        Btn,
+                        {
+                          kind: 'danger',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => {
+                            if (window.confirm(TEXT.purgeConfirm)) {
+                              run(() => post('/cleanup/trash/purge', { entry: t.entry }), () => TEXT.purgedToast.replace('{}', '1'));
+                            }
+                          },
+                        },
+                        TEXT.purge,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+        );
+      }
+
+      /* ---------- 待删页 ---------- */
+
+      function renderDeferred() {
+        if (!deferred.length) return h(Empty, { title: TEXT.deferredTab, hint: TEXT.deferredEmpty });
+        const runInfo = deferredRun;
+        return h(
+          React.Fragment,
+          {},
+          runInfo && (runInfo.tried || runInfo.failed.length)
+            ? h(
+                'div',
+                { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } },
+                TEXT.deferredDone
+                  .replace('{}', String(runInfo.tried))
+                  .replace('{}', String(runInfo.succeeded))
+                  .replace('{}', String(runInfo.remained)) +
+                  (runInfo.failed.length ? `，失败 ${runInfo.failed.length} 项` : ''),
+              )
+            : null,
+          h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, TEXT.deferredHint),
+          h(
+            'table',
+            { style: grid },
+            h(
+              'thead',
+              {},
+              h(
+                'tr',
+                {},
+                h('th', { style: headCell }, '会话'),
+                h('th', { style: headCell }, '原因'),
+                h('th', { style: { ...headCell, width: 150 } }, '入队时间'),
+                h('th', { style: { ...headCell, width: 90 } }, ''),
+              ),
+            ),
+            h(
+              'tbody',
+              {},
+              deferred.map((d) =>
+                h(
+                  'tr',
+                  { key: d.id },
+                  cell(d.title || d.id.slice(0, 8)),
+                  cell(
+                    (d.stuck ? TEXT.deferredStuck + '：' : '') + (d.lastError || d.reason || '—'),
+                    { style: { fontSize: '0.88em', color: T.dim } },
+                  ),
+                  cell(when(d.enqueuedAt), { style: { fontSize: '0.88em', color: T.dim } }),
+                  cell(
+                    h(
+                      'div',
+                      { style: { display: 'flex', justifyContent: 'flex-end' } },
+                      h(
+                        Btn,
+                        {
+                          kind: 'danger',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => run(() => post('/cleanup/deferred/drop', { id: d.id })),
+                        },
+                        TEXT.deferredDrop,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      /* ---------- 记录页 ---------- */
+
+      function renderAudit() {
+        if (!auditRows.length) return h(Empty, { title: TEXT.auditTab, hint: TEXT.auditEmpty });
+        return h(
+          'table',
+          { style: grid },
+          h(
+            'thead',
+            {},
+            h(
+              'tr',
+              {},
+              h('th', { style: { ...headCell, width: 150 } }, TEXT.auditWhen),
+              h('th', { style: { ...headCell, width: 120 } }, TEXT.auditAction),
+              h('th', { style: headCell }, TEXT.auditTarget),
+              h('th', { style: { ...headCell, width: 150 } }, TEXT.auditResult),
+              h('th', { style: { ...headCell, width: 130 } }, TEXT.auditBackup),
+            ),
+          ),
+          h(
+            'tbody',
+            {},
+            auditRows.map((a, i) => {
+              const failed = a.result ? a.result === 'failed' : a.ok === false;
+              const target = a.title || a.sessionId || a.id || '';
+              return h(
+                'tr',
+                { key: a.at + ':' + i },
+                cell(when(Date.parse(a.at)), { style: { fontSize: '0.88em', color: T.dim } }),
+                cell(actionLabel(a.action)),
+                cell(
+                  h(
+                    'span',
+                    { title: target, style: { display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom' } },
+                    target.length > 10 ? target.slice(0, 8) + '…' : target || '—',
+                  ),
+                ),
+                cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '') : TEXT.auditOk, {
+                  style: { color: failed ? T.danger : T.success, fontSize: '0.88em' },
+                }),
+                cell(a.backup ? a.backupSha || a.backup.slice(-8) : '—', {
+                  style: { fontFamily: MONO, fontSize: '0.82em', color: T.dim },
+                }),
+              );
+            }),
+          ),
+        );
+      }
+
+      /* ---------- 总览页 ---------- */
+
+      function renderOverview() {
+        const byWorkspace = {};
+        for (const s of sessions) {
+          const k = s.workspaceKey || '（未知）';
+          if (!byWorkspace[k]) byWorkspace[k] = { count: 0, bytes: 0, last: 0, tokens: 0, loaded: 0 };
+          byWorkspace[k].count += 1;
+          byWorkspace[k].bytes += s.sizeBytes || 0;
+          if (s.lastActive > byWorkspace[k].last) byWorkspace[k].last = s.lastActive;
+          const u = usage && usage[s.id];
+          if (u) {
+            byWorkspace[k].tokens += (u.inputTokens || 0) + (u.outputTokens || 0);
+            byWorkspace[k].loaded += 1;
+          }
+        }
+        const keys = Object.keys(byWorkspace).sort((a, b) => byWorkspace[b].bytes - byWorkspace[a].bytes);
+        const usageLoaded = usage ? Object.keys(usage).length : 0;
+
+        return h(
+          React.Fragment,
+          {},
+          h(
+            'div',
+            { style: { display: 'flex', gap: 8, alignItems: 'center', margin: '0 0 10px', flexWrap: 'wrap' } },
+            h(
+              Btn,
+              {
+                kind: 'default',
+                size: 'sm',
+                disabled: busy || !loadUsage,
+                onClick: () => loadUsage(sessions.map((s) => s.id)),
+              },
+              usageLoaded ? TEXT.overviewUsageDone.replace('{}', String(usageLoaded)) : TEXT.overviewUsage,
+            ),
+            h('span', { style: { fontSize: '0.82em', color: T.dim } }, TEXT.overviewUsageHint),
+          ),
+          keys.length === 0
+            ? h(Empty, { title: TEXT.empty, hint: '当前页没有会话。' })
+            : h(
+                'table',
+                { style: grid },
+                h(
+                  'thead',
+                  {},
+                  h(
+                    'tr',
+                    {},
+                    h('th', { style: headCell }, TEXT.overviewWorkspaces),
+                    h('th', { style: { ...headCell, width: 76 } }, TEXT.overviewSessions),
+                    h('th', { style: { ...headCell, width: 90 } }, TEXT.overviewBytes),
+                    h('th', { style: { ...headCell, width: 96 } }, 'Token'),
+                    h('th', { style: { ...headCell, width: 140 } }, TEXT.overviewLastActive),
+                    h('th', { style: { ...headCell, width: 110 } }, ''),
+                  ),
+                ),
+                h(
+                  'tbody',
+                  {},
+                  keys.map((k) =>
+                    h(
+                      'tr',
+                      { key: k },
+                      cell(h('span', { title: k, style: { fontFamily: MONO, fontSize: '0.84em' } }, k), { style: { maxWidth: 0 } }),
+                      cell(String(byWorkspace[k].count)),
+                      cell(bytes(byWorkspace[k].bytes)),
+                      cell(byWorkspace[k].loaded ? byWorkspace[k].tokens.toLocaleString('zh') : TEXT.overviewUsageMissing, {
+                        style: { color: byWorkspace[k].loaded ? T.text : T.dim, fontSize: '0.9em' },
+                      }),
+                      cell(when(byWorkspace[k].last), { style: { fontSize: '0.88em', color: T.dim } }),
+                      cell(
+                        h(
+                          'div',
+                          { style: { display: 'flex', justifyContent: 'flex-end' } },
+                          h(
+                            Btn,
+                            {
+                              kind: 'danger',
+                              size: 'sm',
+                              disabled: busy,
+                              title: TEXT.overviewClearTitle,
+                              onClick: () => clearWorkspace(k),
+                            },
+                            TEXT.overviewClear,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        );
+      }
+    }
+
+    /** 会话表格的一行（独立组件，hover 才有点击反馈）。 */
+    function SessionRow(props) {
+      const { row, picked, child, any, onToggle } = props;
+      const [hovered, hover] = useHover();
+      const label = row.title || row.id.slice(0, 8);
+      const tip =
+        (child ? `分支会话，父级 ${row.parentSessionId}${any ? '' : '（已删除）'}\n` : '') +
+        (row.title ? `${row.title}\n${row.id}` : row.id);
+      return h(
+        'tr',
+        {
+          ...hover,
+          onClick: () => onToggle(!picked),
+          style: { cursor: 'pointer', background: hovered ? T.layer2 : 'transparent' },
+        },
+        h(
+          'td',
+          { style: { padding: '8px 10px', borderBottom: '1px solid ' + T.border, width: 36 } },
+          h('input', {
+            type: 'checkbox',
+            checked: picked,
+            onChange: (e) => onToggle(e.target.checked),
+            onClick: (e) => e.stopPropagation(),
+          }),
+        ),
+        h(
+          'td',
+          { style: { padding: '8px 10px', borderBottom: '1px solid ' + T.border, overflow: 'hidden' } },
+          h(
+            'div',
+            { title: tip, style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
+            child ? h('span', { style: { color: T.dim, fontSize: '0.85em' } }, '└') : null,
+            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
+          ),
+        ),
+        h(
+          'td',
+          { style: { padding: '8px 10px', borderBottom: '1px solid ' + T.border, color: T.dim, fontSize: '0.88em' } },
+          bytes(row.sizeBytes),
+        ),
+        h(
+          'td',
+          { style: { padding: '8px 10px', borderBottom: '1px solid ' + T.border, color: T.dim, fontSize: '0.88em' } },
+          when(row.lastActive),
         ),
       );
     }
 
-    // --- menu row ---------------------------------------------------------
-    function rowStyle(hovered) {
-      return {
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        width: '100%',
-        boxSizing: 'border-box',
-        padding: '6px 12px',
-        border: '0',
-        borderRadius: '6px',
-        background: hovered ? 'var(--dsw-alias-bg-hover, rgba(127,127,127,0.14))' : 'transparent',
-        color: 'var(--dsw-alias-text-danger, #d14343)',
-        cursor: 'pointer',
-        font: 'inherit',
-        fontSize: '1em',
-        lineHeight: '1.5',
-        textAlign: 'left',
+    /** 审计动作名翻成中文；未知动作原样显示。 */
+    function actionLabel(action) {
+      const map = {
+        delete: '删除会话',
+        'batch-delete': '批量删除',
+        restore: '还原',
+        purge: '彻底删除',
+        'purge-all': '清空回收站',
+        'workspace-clear': '清空工作区',
+        defer: '排入队列',
       };
+      return map[action] || action || '—';
     }
+    /* ---------- 左栏入口 ---------- */
 
+    /**
+     * 左栏与中央列共用的面板 id。
+     *
+     * 两侧必须同名：`sidebar.panellist` 的每一个 id 都「指向」`main` 里同 key 的面板，
+     * 这是 SlotCore 的约定（catalog：'Each list id addresses the matching main panel'）。
+     * 写错这里不会报错，只是点了图标中央列不变 —— 静默失效。
+     */
+    const PANEL_ID = 'dsh-trash';
+
+    /**
+     * 左栏图标。owner 传 `{ size, active }`：
+     *  - `size`   —— 请求的方形边长（像素）。折叠与展开两种 rail 不同，不能写死。
+     *  - `active` —— 该面板是否正显示在中央列。
+     */
+    function TrashRailIcon(props) {
+      const size = (props && props.size) || 20;
+      const active = Boolean(props && props.active);
+      return h('span', { style: { display: 'flex', color: active ? T.text : 'currentColor' } }, h(TrashIcon, { size }));
+    }
+    /**
+     * 会话右键菜单里的一行「删除会话」。
+     *
+     * 颜色与官方菜单行一致：默认跟随主文字色，hover 时变错误色并铺一层浅底。
+     * 这一行是整个插件唯一的入口，所以它必须看起来像菜单本身的一部分。
+     */
     function MenuRow(props) {
       const { sessionId, displayTitle } = readTarget(props);
-      const [hovered, setHovered] = React.useState(false);
+      const [hovered, hover] = useHover();
       const [open, setOpen] = React.useState(false);
       if (!sessionId) return null;
       return h(
@@ -1026,59 +1811,250 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             role: 'menuitem',
+            ...hover,
             onClick: (e) => {
               e.preventDefault();
               e.stopPropagation();
               setOpen(true);
             },
-            onMouseEnter: () => setHovered(true),
-            onMouseLeave: () => setHovered(false),
-            style: rowStyle(hovered),
+            style: {
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '6px 12px',
+              border: 0,
+              borderRadius: RADIUS.sm,
+              background: hovered ? 'color-mix(in srgb, ' + T.danger + ' 10%, transparent)' : 'transparent',
+              color: hovered ? T.danger : T.text,
+              cursor: 'pointer',
+              font: 'inherit',
+              fontSize: '1em',
+              lineHeight: '1.5',
+              textAlign: 'left',
+              transition: 'background-color .12s ease, color .12s ease',
+            },
           },
-          h(TrashIcon, { key: 'i' }),
-          h('span', { key: 't', style: { flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis' } }, TEXT.menu),
+          h(TrashIcon, { size: 14 }),
+          h(
+            'span',
+            { style: { flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+            TEXT.menu,
+          ),
         ),
         open ? h(ConfirmDialog, { sessionId, title: displayTitle, onClose: () => setOpen(false) }) : null,
       );
     }
+    /**
+     * 错误边界：面板渲染抛错时，把错误显示在这一行里，
+     * 而不是让整块界面消失。
+     *
+     * 为什么要它：`Panel` 一旦抛错，React 会卸载最近的错误边界之上的整棵子树，
+     * 表现为「点一下，整块没了」，且控制台在用户的浏览器里，作者看不到。
+     */
+    class PanelBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { error: null };
+      }
+      static getDerivedStateFromError(error) {
+        return { error };
+      }
+      render() {
+        if (this.state.error) {
+          return h(
+            'div',
+            {
+              style: {
+                margin: 16,
+                padding: 12,
+                borderRadius: RADIUS.md,
+                border: '1px solid ' + T.danger,
+                background: 'color-mix(in srgb, ' + T.danger + ' 10%, transparent)',
+                color: T.danger,
+                fontFamily: MONO,
+                fontSize: '0.85em',
+                whiteSpace: 'pre-wrap',
+              },
+            },
+            '面板渲染失败：' + String((this.state.error && this.state.error.message) || this.state.error),
+          );
+        }
+        return this.props.children;
+      }
+    }
 
-    // --- settings row -----------------------------------------------------
-    function SettingsRow() {
-      const [open, setOpen] = React.useState(false);
+    /** 中央列的面板页：铺满、无卡片边框、无关闭按钮。 */
+    function PanelPage() {
+      return h(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.bg } },
+        h(PanelBoundary, {}, h(Panel, { page: true })),
+      );
+    }
+
+    /** 设置页里的一行：左侧标题 + 说明，右侧控件。 */
+    function SettingRow(props) {
+      const { title, hint, children } = props;
       return h(
         'div',
         {
           style: {
             display: 'flex',
             alignItems: 'center',
-            gap: 12,
+            gap: 16,
             padding: '10px 0',
-            borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.18))',
+            borderBottom: '1px solid ' + T.border,
+            flexWrap: 'wrap',
           },
         },
-        h('div', { style: { flex: '1 1 auto' } }, h('div', {}, TEXT.settings), h('div', { style: { fontSize: '0.9em', opacity: 0.65 } }, TEXT.settingsHint)),
-        h('button', { type: 'button', style: button(), onClick: () => setOpen(true) }, '打开'),
-        open ? h(Panel, { onClose: () => setOpen(false) }) : null,
+        h(
+          'div',
+          { style: { flex: '1 1 240px', minWidth: 0 } },
+          h('div', { style: { fontSize: '0.95em' } }, title),
+          hint ? h('div', { style: { fontSize: '0.82em', color: T.dim, marginTop: 2, lineHeight: 1.55 } }, hint) : null,
+        ),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } }, children),
       );
     }
 
+    /**
+     * 设置页「数据管理」里的一行 —— 现在只有开关。
+     *
+     * 面板本体搬到左栏了：五页签 + 表格塞进设置页太挤（同类的插件更新也
+     * 因为同一个理由搬走），设置页留配置、左栏留操作台。
+     *
+     * 两个经验仍在：
+     * 1. `label` 必须在 register 时提供，缺它时这一行虽然进了 occupants，
+     *    但 `active: false`、界面完全不显示。
+     * 2. 设置块必须包进错误边界，否则它抛错会连带整行消失。
+     */
+    function SettingsRow(props) {
+      const openPanel = (props && props.openPanel) || (() => {});
+      const [settings, setSettings] = React.useState(null);
+      const [busy, setBusy] = React.useState(false);
+      const [error, setError] = React.useState('');
+
+      React.useEffect(() => {
+        getSettings()
+          .then((next) => setSettings(next))
+          .catch((cause) => setError(cause.message));
+      }, []);
+
+      const save = (patch) => {
+        setBusy(true);
+        setError('');
+        saveSettings(patch)
+          .then((payload) => {
+            setSettings(payload.settings || null);
+            toast(TEXT.settingsSaved, 'success');
+          })
+          .catch((cause) => setError(cause.message))
+          .finally(() => setBusy(false));
+      };
+
+      const header = h(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', gap: 12, padding: '4px 0 8px' } },
+        h('span', { style: { color: T.dim, display: 'flex' } }, h(TrashIcon, { size: 18 })),
+        h(
+          'div',
+          { style: { flex: '1 1 220px', minWidth: 0 } },
+          h('div', { style: { fontWeight: 500 } }, String(TEXT.settings)),
+          h('div', { style: { fontSize: '0.85em', color: T.dim, marginTop: 2 } }, String(TEXT.settingsHint)),
+        ),
+        h(Btn, { kind: 'default', size: 'sm', disabled: busy || !settings, onClick: openPanel }, TEXT.settingsPanel),
+      );
+
+      if (error) {
+        return h('div', { style: { width: '100%' } }, header, banner('danger', `${TEXT.failed}：${error}`));
+      }
+      if (!settings) {
+        return h('div', { style: { width: '100%' } }, header, h('div', { style: { padding: '8px 0', color: T.dim, fontSize: '0.9em' } }, TEXT.loading));
+      }
+
+      const dayOptions = [
+        { id: 7, label: '7 天' },
+        { id: 30, label: '30 天' },
+        { id: 90, label: '90 天' },
+        { id: 0, label: TEXT.settingsForever },
+      ];
+
+      return h(
+        'div',
+        { style: { width: '100%' } },
+        header,
+        h(
+          SettingRow,
+          { title: TEXT.settingsBackup, hint: TEXT.settingsBackupHint },
+          h(Toggle, {
+            checked: settings.backupBeforeDelete !== false,
+            disabled: busy,
+            label: TEXT.settingsBackup,
+            onChange: (next) => save({ backupBeforeDelete: next }),
+          }),
+        ),
+        h(
+          SettingRow,
+          { title: TEXT.settingsRetention, hint: TEXT.settingsRetentionHint },
+          h(Tabs, {
+            items: dayOptions,
+            value: settings.retentionDays,
+            onChange: (id) => save({ retentionDays: id }),
+          }),
+        ),
+      );
+    }
+
+    // 设置块需要「打开面板」这个动作，而 slot 组件的签名固定，
+    // 所以在这里用一层包装把 ctx 递进去（组件引用在 apply 里只建一次，不会重挂载）。
     return {
-      inject: ['slots'],
+      // layout 是 client 侧的公开服务（目录里的 key 就是 `layout`），
+      // 用来 selectPanel —— 设置块里的「打开管理面板」靠它切到左栏那一页。
+      inject: ['slots', 'layout'],
       apply(ctx) {
+        const SettingsBlock = () =>
+          h(SettingsRow, { openPanel: () => ctx.layout.selectPanel(PANEL_ID) });
+        // 1) 中央列的面板：key 与左栏 id 同名。
+        ctx.slots.inject('main', () =>
+          ctx.slots.register({ name: 'main', key: PANEL_ID }, PanelPage),
+        );
+        // 2) 左栏入口。`label` 必须是函数——rail 每次渲染都会调用它
+        //    （官方代码传的是绑定 locale 的 thunk，直接给字符串会抛错）。
+        ctx.slots.inject('sidebar.panellist', () =>
+          ctx.slots.register(
+            {
+              name: 'sidebar.panellist',
+              id: PANEL_ID,
+              order: 30,
+              label: () => String(TEXT.panelTitle || TEXT.settings),
+            },
+            TrashRailIcon,
+          ),
+        );
+        // 3) 会话右键菜单里的就地删除：最短路径，保留。
         ctx.slots.inject('sidebar.workspaces.session.menu.item', () =>
           ctx.slots.register(
             { name: 'sidebar.workspaces.session.menu.item', id: 'cleanup-delete-session', order: 900 },
             MenuRow,
           ),
         );
+        // 4) 设置页只剩开关。
         ctx.slots.inject('settings.general.group.data.item', () =>
           ctx.slots.register(
-            { name: 'settings.general.group.data.item', id: 'cleanup-panel', order: 95 },
-            SettingsRow,
+            {
+              name: 'settings.general.group.data.item',
+              id: 'cleanup-panel',
+              order: 95,
+              // catalog 里 label 的说明是「owner 投影时的显示文本」，
+              // 传 thunk 让它在每次投影时重读，语言切换后自动跟上。
+              label: () => String(TEXT.settings),
+            },
+            SettingsBlock,
           ),
         );
       },
     };
   },
 });
-

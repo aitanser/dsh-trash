@@ -28,11 +28,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ORDER = [
   'loader',
   'text',
+  // styles 必须在 format 之前：format.js 末尾是未闭合的
+  // `async function getSessionInfo(id) {`，函数体在 transport.js 开头。
+  // 任何文件被插进这两者中间，都会变成那个函数的局部代码（T 就看不见了）。
+  'styles',
   'format',
   'transport',
-  'styles',
   'dialog',
   'panel',
+  'rail',
   'menu',
   'register',
 ];

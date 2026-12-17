@@ -40,6 +40,7 @@ import { enqueueDeferred, processDeferred, listDeferred, removeDeferred, clearDe
 import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js';
 import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
 import { sessionUsage } from './lib/usage.js';
+import { announceRemoved, announceAdded, bareSessionId } from './lib/announce.js';
 
 export const name = 'dsh-trash';
 
@@ -47,10 +48,35 @@ const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 
 export function apply(ctx, config = {}) {
-  // Trash retention: `trashRetentionDays` defaults to 30; 0 means "keep forever".
-  // `trashAutoPurge: false` disables the background sweep but leaves manual purge.
-  const retentionDays = Math.max(0, toInt(config.trashRetentionDays, 30));
-  const autoPurge = config.trashAutoPurge !== false;
+  // 保留策略与开关：插件 config 提供默认值，界面里改过的存 state.json 并覆盖它。
+  // 必须是 let —— 设置页保存后要立刻生效，而重建模块不在选项里。
+  const configDays = Math.max(0, toInt(config.trashRetentionDays, 30));
+  const configAutoPurge = config.trashAutoPurge !== false;
+  const configBackup = config.backupBeforeDelete !== false;
+  let retentionDays = configDays;
+  let autoPurge = configAutoPurge;
+  let backupBeforeDelete = configBackup;
+
+  const currentSettings = () => ({ retentionDays, autoPurge, backupBeforeDelete, configDays, configAutoPurge, configBackup });
+
+  /** 从 state.json 读回界面里存过的设置；缺项回落到 config。 */
+  const loadSettings = () => {
+    const saved = readState().settings;
+    const store = saved && typeof saved === 'object' ? saved : {};
+    retentionDays = Math.max(0, toInt(store.retentionDays, configDays));
+    autoPurge = (typeof store.autoPurge === 'boolean' ? store.autoPurge : configAutoPurge) === true;
+    backupBeforeDelete = (typeof store.backupBeforeDelete === 'boolean' ? store.backupBeforeDelete : configBackup) === true;
+    return currentSettings();
+  };
+  loadSettings();
+
+  /**
+   * 删完一个会话后必须通知界面，否则侧栏会一直显示这一行，
+   * 只能靠刷新整页或重启 DSH 才消失。见 lib/announce.js 的说明。
+   */
+  const announceDeletions = (ids) => {
+    for (const id of ids || []) announceRemoved(ctx, id);
+  };
 
   if (autoPurge && retentionDays > 0) {
     // Delay the first sweep so plugin activation is never blocked by disk work.
@@ -61,9 +87,11 @@ export function apply(ctx, config = {}) {
         note(`启动清理失败：${(cause && cause.message) || cause}`);
       }
       // 启动后也重试一轮延后队列：上次退出时排队的会话现在可能空闲了。
-      processDeferred(async (id) => deleteOne(id, { backup: true })).catch((cause) => {
-        note(`启动时延后队列处理失败：${(cause && cause.message) || cause}`);
-      });
+      processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete }))
+        .then((run) => announceDeletions(run && run.succeededIds))
+        .catch((cause) => {
+          note(`启动时延后队列处理失败：${(cause && cause.message) || cause}`);
+        });
     }, 15_000);
     timer.unref?.();
   }
@@ -97,9 +125,10 @@ export function apply(ctx, config = {}) {
 
           // 打开面板时顺手重试延后队列：宿主没有可靠的后台定时器，
           // 操作驱动是唯一不会因为休眠而停摆的时机。
-          let deferredRun = { tried: 0, succeeded: 0, remained: 0, failed: [] };
+          let deferredRun = { tried: 0, succeeded: 0, succeededIds: [], remained: 0, failed: [] };
           try {
-            deferredRun = await processDeferred(async (id) => deleteOne(id, { backup: true }));
+            deferredRun = await processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete }));
+            announceDeletions(deferredRun.succeededIds);
           } catch (cause) {
             note(`延后队列处理失败：${(cause && cause.message) || cause}`);
           }
@@ -114,6 +143,8 @@ export function apply(ctx, config = {}) {
             audit: readAudit(20),
             lock: lockStatus(),
             retention: { days: retentionDays, autoPurge, purged },
+            // 设置页只留开关，它的初值也从这里拿，省掉一次请求。
+            settings: currentSettings(),
             summary: {
               // sessionCount 是**总数**，sessionBytes 是**当前页之和**——
               // 分页后无法既便宜又准确地给出全量体积，这里如实分开标注。
@@ -126,6 +157,34 @@ export function apply(ctx, config = {}) {
             },
             page: { offset, limit, total },
           });
+        },
+      },
+      {
+        // 设置：GET 读、POST 存。面板搬到左栏之后，设置页只剩这几个开关，
+        // 所以必须能在界面上改——以前只有 cordis.patch.yml 里写死的 config。
+        path: '/cleanup/settings',
+        label: 'cleanup settings',
+        handler: async (request, response) => {
+          if (request.method !== 'POST') {
+            return send(response, 200, { ok: true, settings: currentSettings() });
+          }
+          const body = request.body && typeof request.body === 'object' ? request.body : {};
+          const store = { ...(readState().settings || {}) };
+          if (body.retentionDays !== undefined) store.retentionDays = Math.max(0, toInt(body.retentionDays, retentionDays));
+          if (typeof body.autoPurge === 'boolean') store.autoPurge = body.autoPurge;
+          if (typeof body.backupBeforeDelete === 'boolean') store.backupBeforeDelete = body.backupBeforeDelete;
+          writeState({ settings: store });
+          loadSettings();
+          // 天数调小之后立刻生效，否则用户要等到重启或下次打开面板才看到效果。
+          let purged = { removed: 0, freedBytes: 0 };
+          if (autoPurge && retentionDays > 0) {
+            try {
+              purged = purgeExpired(retentionDays);
+            } catch (cause) {
+              note(`修改保留策略后清理失败：${(cause && cause.message) || cause}`);
+            }
+          }
+          return send(response, 200, { ok: true, settings: currentSettings(), purged });
         },
       },
       {
@@ -195,16 +254,16 @@ export function apply(ctx, config = {}) {
           try {
             result = await withLock('delete-session', async () => {
               const before = summarise(id);
-              const outcome = deleteOne(id, { backup: body.backup !== false, export: body.export === true });
+              const outcome = deleteOne(id, { backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false, export: body.export === true });
               // 审计在锁内写，保证「备份 → 删除 → 记录」是一个不可分割的顺序。
               audit({
                 action: 'delete',
-                id,
+                sessionId: bareSessionId(id),
                 title: before.title,
                 sizeBytes: before.sizeBytes,
                 backup: outcome.backup || '',
                 backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
-                ok: outcome.ok,
+                result: outcome.ok ? 'ok' : 'failed',
                 error: outcome.ok ? '' : outcome.error,
               });
               return outcome;
@@ -213,6 +272,10 @@ export function apply(ctx, config = {}) {
             const message = String((cause && cause.message) || cause);
             return send(response, 409, { ok: false, error: message });
           }
+
+          // 关键一步：删成功后通知界面把这一行去掉。不发这条，
+          // 侧栏会继续显示一个已经不存在的会话，直到整页刷新。
+          if (result.ok) announceRemoved(ctx, id);
 
           // 活跃会话被拒时进队列：用户不用自己盯着，之后每次操作会顺手重试。
           if (!result.ok && /仍|正在运行/.test(String(result.error || ''))) {
@@ -259,15 +322,15 @@ export function apply(ctx, config = {}) {
             results = await withLock('batch-delete', async () => {
               const out = targets.map((id) => {
                 const before = summarise(id);
-                const outcome = deleteOne(id, { stamp, backup: body.backup !== false, export: body.export === true });
+                const outcome = deleteOne(id, { stamp, backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false, export: body.export === true });
                 audit({
                   action: 'batch-delete',
-                  id,
+                  sessionId: bareSessionId(id),
                   title: before.title,
                   sizeBytes: before.sizeBytes,
                   backup: outcome.backup || '',
                   backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
-                  ok: outcome.ok,
+                  result: outcome.ok ? 'ok' : 'failed',
                   error: outcome.ok ? '' : outcome.error,
                 });
                 return outcome;
@@ -277,6 +340,7 @@ export function apply(ctx, config = {}) {
           } catch (cause) {
             return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
           }
+          announceDeletions(results.filter((r) => r.ok).map((r) => r.id));
           return send(response, 200, {
             ok: true,
             stamp,
@@ -296,11 +360,23 @@ export function apply(ctx, config = {}) {
           try {
             result = await withLock('restore', async () => {
               const out = restoreOne(entry);
-              audit({ action: 'restore', id: entry, title: '', ok: out.ok, error: out.ok ? '' : out.error });
+              audit({
+                action: 'restore',
+                sessionId: entry,
+                title: '',
+                result: out.ok ? 'ok' : 'failed',
+                error: out.ok ? '' : out.error,
+                extra: { restored: (out.restored || []).filter((r) => r.ok).length },
+              });
               return out;
             });
           } catch (cause) {
             return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
+          // 还原后把会话重新塞回侧栏。不通知的话，磁盘上有、界面上没有，
+          // 用户会以为还原失败。
+          for (const row of result.restored || []) {
+            if (row.ok) announceAdded(ctx, row.id);
           }
           return send(response, result.ok ? 200 : 400, result);
         },
@@ -318,9 +394,9 @@ export function apply(ctx, config = {}) {
               const out = body.all === true ? purgeAll() : purgeOne(entry);
               audit({
                 action: body.all === true ? 'purge-all' : 'purge',
-                id: entry,
+                sessionId: entry,
                 title: '',
-                ok: out.ok,
+                result: out.ok ? 'ok' : 'failed',
                 error: out.ok ? '' : out.error,
               });
               return out;
@@ -340,11 +416,12 @@ export function apply(ctx, config = {}) {
           let run;
           try {
             run = await withLock('deferred-run', async () =>
-              processDeferred(async (id) => deleteOne(id, { backup: true })),
+              processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete })),
             );
           } catch (cause) {
             return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
           }
+          announceDeletions(run.succeededIds);
           return send(response, 200, { ok: true, ...run, deferred: listDeferred() });
         },
       },
@@ -407,11 +484,12 @@ export function apply(ctx, config = {}) {
             if (!dryRun) {
               audit({
                 action: 'workspace-clear',
-                id: key,
+                sessionId: key,
                 title: key,
-                ok: result.failed.length === 0,
+                result: result.failed.length === 0 ? 'ok' : 'failed',
                 detail: `共 ${result.total}，删除 ${result.deleted}，失败 ${result.failed.length}`,
               });
+              announceDeletions(result.deletedIds);
             }
             return send(response, 200, { ok: true, ...result });
           } catch (cause) {

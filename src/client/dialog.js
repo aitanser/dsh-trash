@@ -1,5 +1,15 @@
+    /**
+     * 单个会话的删除确认框（从会话右键菜单进入）。
+     *
+     * 两处关键行为：
+     * 1. 成功删除后**不刷新整页**。以前这里写的是 `window.location.reload()`，
+     *    用户看到的就是「删完页面白一下、回到启动状态」——那既丢掉了正在编辑的
+     *    输入，也让侧栏迟迟不更新显得像没生效。现在改为由宿主推送
+     *    `api-session/removed`，界面自己把行去掉。
+     * 2. 成功与否都给一条明确提示：删除不会静默结束。
+     */
     function ConfirmDialog(props) {
-      const { sessionId, title, onClose } = props;
+      const { sessionId, title, onClose, onDeleted } = props;
       const [stat, setStat] = React.useState(null);
       const [statState, setStatState] = React.useState('loading');
       const [drillDone, setDrillDone] = React.useState(true);
@@ -32,76 +42,120 @@
         setBusy(true);
         setError('');
         try {
-          await post('/cleanup/session/delete', { id: sessionId, backup, export: exportMd });
-          window.location.reload();
+          const result = await post('/cleanup/session/delete', {
+            id: sessionId,
+            backup,
+            export: exportMd,
+          });
+          toast(backup ? TEXT.deletedToast : TEXT.deletedNoBackupToast, 'success');
+          if (typeof onDeleted === 'function') onDeleted(result);
+          onClose();
         } catch (cause) {
           setBusy(false);
-          setError(cause.message);
+          const message = cause.message || String(cause);
+          setError(message);
+          // 202（排进延后队列）不是失败，用中性提示，别让用户以为删坏了。
+          toast(message, 'danger');
         }
       };
 
+      const rows = statsRows(stat);
+
       return h(
         'div',
-        { style: overlay, onClick: (e) => e.target === e.currentTarget && onClose() },
+        { style: overlay, onClick: (e) => e.target === e.currentTarget && !busy && onClose() },
         h(
           'div',
           { style: { ...sheet, width: 'min(520px, 100%)' } },
-          h('div', { style: head }, h(TrashIcon, {}), h('strong', {}, TEXT.confirmTitle)),
+          h(
+            'div',
+            { style: { ...head, borderBottom: '1px solid ' + T.border } },
+            h('span', { style: { color: T.danger, display: 'flex' } }, h(TrashIcon, { size: 18 })),
+            h('div', { style: { flex: '1 1 auto', minWidth: 0 } },
+              h('div', { style: { fontWeight: 600 } }, TEXT.confirmTitle),
+              h(
+                'div',
+                {
+                  title: (stat && stat.title) || title || sessionId,
+                  style: {
+                    fontSize: '0.85em',
+                    color: T.dim,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  },
+                },
+                (stat && stat.title) || title || sessionId,
+              ),
+            ),
+            h(Btn, { kind: 'ghost', size: 'sm', onClick: onClose, disabled: busy, title: TEXT.cancel }, h(CloseIcon, {})),
+          ),
           h(
             'div',
             { style: bodyStyle },
-            h('div', { style: { marginBottom: 12 } }, (stat && stat.title) || title || sessionId),
             stat
-              ? h(
-                  'ul',
-                  { style: { margin: '0 0 14px', paddingLeft: 18, color: 'var(--dsw-alias-text-secondary, #666)' } },
-                  h('li', {}, `${TEXT.size}: ${bytes(stat.sizeBytes)}`),
-                  h('li', {}, `${TEXT.lastActive}: ${when(stat.lastActive)}`),
-                  h('li', {}, `${TEXT.files}: ${stat.fileCount}`),
-                )
-              : h(
-                  'div',
-                  { style: { opacity: 0.6, marginBottom: 14 } },
-                  statState === 'loading' ? TEXT.loading : TEXT.statUnavailable,
-                ),
-            h(
-              'label',
-              { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 } },
-              h('input', { type: 'checkbox', checked: backup, onChange: (e) => setBackup(e.target.checked) }),
-              h('span', {}, TEXT.backup),
-            ),
-            h(
-              'label',
-              { style: { display: 'flex', gap: 8, alignItems: 'center' } },
-              h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
-              h('span', {}, TEXT.export),
-            ),
-            !drillDone && !busy
               ? h(
                   'div',
                   {
                     style: {
-                      marginTop: 12,
-                      padding: '8px 10px',
-                      borderRadius: 6,
-                      lineHeight: 1.5,
-                      background: 'var(--dsw-alias-bg-warning, rgba(224,160,32,0.14))',
-                      color: 'var(--dsw-alias-text-warning, #8a6100)',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 8,
+                      marginBottom: 14,
                     },
                   },
-                  TEXT.drillHint,
+                  rows.map((row) =>
+                    h(
+                      'div',
+                      {
+                        key: row.label,
+                        style: {
+                          padding: '8px 10px',
+                          borderRadius: RADIUS.md,
+                          background: T.layer2,
+                          border: '1px solid ' + T.border,
+                        },
+                      },
+                      h('div', { style: { fontSize: '0.8em', color: T.dim } }, row.label),
+                      h('div', { style: { fontWeight: 600, marginTop: 2, wordBreak: 'break-all' } }, row.value),
+                    ),
+                  ),
                 )
+              : h('div', { style: { color: T.dim, marginBottom: 14 } }, statState === 'loading' ? TEXT.loading : TEXT.statUnavailable),
+            h(
+              'label',
+              { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, cursor: 'pointer' } },
+              h('input', { type: 'checkbox', checked: backup, onChange: (e) => setBackup(e.target.checked) }),
+              h('span', {}, TEXT.backup),
+            ),
+            !backup
+              ? h('div', { style: { fontSize: '0.85em', color: T.danger, marginBottom: 8 } }, TEXT.keepBackupHint)
               : null,
-            error ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginTop: 12 } }, `${TEXT.failed}: ${error}`) : null,
+            h(
+              'label',
+              { style: { display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' } },
+              h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
+              h('span', {}, TEXT.export),
+            ),
+            !drillDone && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.drillHint)) : null,
+            error ? h('div', { style: { marginTop: 14 } }, banner('danger', `${TEXT.failed}：${error}`)) : null,
           ),
           h(
             'div',
             { style: foot },
-            h('button', { type: 'button', style: button(), onClick: onClose, disabled: busy }, TEXT.cancel),
-            h('button', { type: 'button', style: button('primary'), onClick: submit, disabled: busy }, busy ? '…' : TEXT.confirm),
+            h(Btn, { kind: 'ghost', onClick: onClose, disabled: busy }, TEXT.cancel),
+            h(Btn, { kind: 'primary', onClick: submit, disabled: busy }, busy ? '…' : TEXT.confirm),
           ),
         ),
       );
     }
 
-    // --- management panel -------------------------------------------------
+    /** 确认框里的三个统计格：体积 / 最后活动 / 文件数。 */
+    function statsRows(stat) {
+      if (!stat) return [];
+      return [
+        { label: TEXT.size, value: bytes(stat.sizeBytes) },
+        { label: TEXT.lastActive, value: when(stat.lastActive) },
+        { label: TEXT.files, value: String(stat.fileCount || 0) },
+      ];
+    }
