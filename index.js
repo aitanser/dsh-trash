@@ -37,6 +37,8 @@ import { readJournalLines, textOf, renderMarkdown } from './lib/export-md.js';
 import { withLock, lockStatus } from './lib/lock.js';
 import { audit, readAudit, fingerprint } from './lib/audit.js';
 import { enqueueDeferred, processDeferred, listDeferred, removeDeferred, clearDeferred } from './lib/deferred.js';
+import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js';
+import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
 
 export const name = 'dsh-trash';
 
@@ -328,6 +330,73 @@ export function apply(ctx, config = {}) {
           const match = /[?&]limit=(\d+)/.exec(url);
           const limit = Math.min(500, Math.max(1, match ? Number(match[1]) : 50));
           return send(response, 200, { ok: true, entries: readAudit(limit) });
+        },
+      },
+      {
+        path: '/cleanup/workspaces',
+        method: 'GET',
+        label: 'cleanup workspaces',
+        handler: async (request, response) => {
+          const rows = listWorkspaces();
+          return send(response, 200, {
+            ok: true,
+            workspaces: rows,
+            total: rows.reduce((s, r) => s + r.sessionCount, 0),
+            sizeBytes: rows.reduce((s, r) => s + r.sizeBytes, 0),
+          });
+        },
+      },
+      {
+        // dryRun 默认 true：不传 force 就只报告「会删多少个、释放多少」，不动手。
+        path: '/cleanup/workspace/clear',
+        method: 'POST',
+        label: 'cleanup workspace clear',
+        handler: async (request, response) => {
+          const body = await readJsonBody(request);
+          const key = typeof body.key === 'string' ? body.key : '';
+          if (!key) return send(response, 400, { ok: false, error: '缺少工作区 key' });
+          const dryRun = body.force !== true;
+          try {
+            const result = await withLock(`workspace:${key}`, async () =>
+              clearWorkspace(key, { deleteOne, dryRun }),
+            );
+            if (!dryRun) {
+              audit({
+                action: 'workspace-clear',
+                id: key,
+                title: key,
+                ok: result.failed.length === 0,
+                detail: `共 ${result.total}，删除 ${result.deleted}，失败 ${result.failed.length}`,
+              });
+            }
+            return send(response, 200, { ok: true, ...result });
+          } catch (cause) {
+            const message = String((cause && cause.message) || cause);
+            note(`workspace clear 失败：${message}`);
+            return send(response, message.includes('正在进行中') ? 409 : 500, { ok: false, error: message });
+          }
+        },
+      },
+      {
+        path: '/cleanup/open',
+        method: 'GET',
+        label: 'cleanup open targets',
+        handler: async (request, response) => {
+          const url = String(request.url || '');
+          const raw = /[?&]path=([^&]+)/.exec(url);
+          if (!raw) return send(response, 200, { ok: true, targets: openTargets() });
+          const target = decodeURIComponent(raw[1]);
+          try {
+            resolveOpenTarget(target);
+          } catch (cause) {
+            return send(response, 400, { ok: false, error: String(cause.message || cause) });
+          }
+          try {
+            const opened = openInFileManager(target);
+            return send(response, 200, { ok: true, ...opened });
+          } catch (cause) {
+            return send(response, 500, { ok: false, error: String(cause.message || cause) });
+          }
         },
       },
     ];
