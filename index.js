@@ -34,6 +34,9 @@ import { sessionTitle, cachedTitle } from './lib/title.js';
 import { locate, copyTree, removeTree, stampName, summarise, listSessions, deleteOne } from './lib/session.js';
 import { listTrash, restoreOne, purgeOne, purgeAll, trashAgeDays, purgeExpired, TRASH_ENTRY } from './lib/trash.js';
 import { readJournalLines, textOf, renderMarkdown } from './lib/export-md.js';
+import { withLock, lockStatus } from './lib/lock.js';
+import { audit, readAudit, fingerprint } from './lib/audit.js';
+import { enqueueDeferred, processDeferred, listDeferred, removeDeferred, clearDeferred } from './lib/deferred.js';
 
 export const name = 'dsh-trash';
 
@@ -54,6 +57,10 @@ export function apply(ctx, config = {}) {
       } catch (cause) {
         note(`启动清理失败：${(cause && cause.message) || cause}`);
       }
+      // 启动后也重试一轮延后队列：上次退出时排队的会话现在可能空闲了。
+      processDeferred(async (id) => deleteOne(id, { backup: true })).catch((cause) => {
+        note(`启动时延后队列处理失败：${(cause && cause.message) || cause}`);
+      });
     }, 15_000);
     timer.unref?.();
   }
@@ -77,11 +84,25 @@ export function apply(ctx, config = {}) {
           const sessions = listSessions();
           const trash = listTrash();
           const health = probeLayout();
+
+          // 打开面板时顺手重试延后队列：宿主没有可靠的后台定时器，
+          // 操作驱动是唯一不会因为休眠而停摆的时机。
+          let deferredRun = { tried: 0, succeeded: 0, remained: 0, failed: [] };
+          try {
+            deferredRun = await processDeferred(async (id) => deleteOne(id, { backup: true }));
+          } catch (cause) {
+            note(`延后队列处理失败：${(cause && cause.message) || cause}`);
+          }
+
           send(response, 200, {
             ok: true,
             health,
             sessions,
             trash,
+            deferred: listDeferred(),
+            deferredRun,
+            audit: readAudit(20),
+            lock: lockStatus(),
             retention: { days: retentionDays, autoPurge, purged },
             summary: {
               sessionCount: sessions.length,
@@ -123,7 +144,41 @@ export function apply(ctx, config = {}) {
           const body = await readJsonBody(request);
           const id = typeof body.id === 'string' ? body.id : '';
           if (!SESSION_ID.test(id)) return send(response, 400, { ok: false, error: '会话标识不合法' });
-          const result = deleteOne(id, { backup: body.backup !== false, export: body.export === true });
+
+          let result;
+          try {
+            result = await withLock('delete-session', async () => {
+              const before = summarise(id);
+              const outcome = deleteOne(id, { backup: body.backup !== false, export: body.export === true });
+              // 审计在锁内写，保证「备份 → 删除 → 记录」是一个不可分割的顺序。
+              audit({
+                action: 'delete',
+                id,
+                title: before.title,
+                sizeBytes: before.sizeBytes,
+                backup: outcome.backup || '',
+                backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
+                ok: outcome.ok,
+                error: outcome.ok ? '' : outcome.error,
+              });
+              return outcome;
+            });
+          } catch (cause) {
+            const message = String((cause && cause.message) || cause);
+            return send(response, 409, { ok: false, error: message });
+          }
+
+          // 活跃会话被拒时进队列：用户不用自己盯着，之后每次操作会顺手重试。
+          if (!result.ok && /仍|正在运行/.test(String(result.error || ''))) {
+            const info = summarise(id);
+            enqueueDeferred({ id, title: info.title, reason: result.error });
+            return send(response, 202, {
+              ok: false,
+              deferred: true,
+              error: `${result.error}。已排入延后队列，会话空闲后会自动删除。`,
+            });
+          }
+
           return send(response, result.ok ? 200 : 500, result);
         },
       },
@@ -153,9 +208,29 @@ export function apply(ctx, config = {}) {
           const targets = ids.filter((id) => !keep.has(id)).slice(0, 200);
           if (targets.length === 0) return send(response, 400, { ok: false, error: '没有可删除的会话' });
           const stamp = stampName();
-          const results = targets.map((id) =>
-            deleteOne(id, { stamp, backup: body.backup !== false, export: body.export === true }),
-          );
+          let results;
+          try {
+            results = await withLock('batch-delete', async () => {
+              const out = targets.map((id) => {
+                const before = summarise(id);
+                const outcome = deleteOne(id, { stamp, backup: body.backup !== false, export: body.export === true });
+                audit({
+                  action: 'batch-delete',
+                  id,
+                  title: before.title,
+                  sizeBytes: before.sizeBytes,
+                  backup: outcome.backup || '',
+                  backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
+                  ok: outcome.ok,
+                  error: outcome.ok ? '' : outcome.error,
+                });
+                return outcome;
+              });
+              return out;
+            });
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
           return send(response, 200, {
             ok: true,
             stamp,
@@ -170,7 +245,17 @@ export function apply(ctx, config = {}) {
         label: 'cleanup restore trash',
         handler: async (request, response) => {
           const body = await readJsonBody(request);
-          const result = restoreOne(typeof body.entry === 'string' ? body.entry : '');
+          const entry = typeof body.entry === 'string' ? body.entry : '';
+          let result;
+          try {
+            result = await withLock('restore', async () => {
+              const out = restoreOne(entry);
+              audit({ action: 'restore', id: entry, title: '', ok: out.ok, error: out.ok ? '' : out.error });
+              return out;
+            });
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
           return send(response, result.ok ? 200 : 400, result);
         },
       },
@@ -180,8 +265,69 @@ export function apply(ctx, config = {}) {
         label: 'cleanup purge trash',
         handler: async (request, response) => {
           const body = await readJsonBody(request);
-          const result = body.all === true ? purgeAll() : purgeOne(typeof body.entry === 'string' ? body.entry : '');
+          const entry = typeof body.entry === 'string' ? body.entry : '';
+          let result;
+          try {
+            result = await withLock('purge', async () => {
+              const out = body.all === true ? purgeAll() : purgeOne(entry);
+              audit({
+                action: body.all === true ? 'purge-all' : 'purge',
+                id: entry,
+                title: '',
+                ok: out.ok,
+                error: out.ok ? '' : out.error,
+              });
+              return out;
+            });
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
           return send(response, result.ok ? 200 : 400, result);
+        },
+      },
+      {
+        // 手动重试延后队列。打开面板时会自动跑一轮，这个路由给「我现在就想试」用。
+        path: '/cleanup/deferred/run',
+        method: 'POST',
+        label: 'cleanup run deferred',
+        handler: async (request, response) => {
+          let run;
+          try {
+            run = await withLock('deferred-run', async () =>
+              processDeferred(async (id) => deleteOne(id, { backup: true })),
+            );
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
+          return send(response, 200, { ok: true, ...run, deferred: listDeferred() });
+        },
+      },
+      {
+        // 放弃某个待删项，或清空整个队列。不删文件，只是不再排队。
+        path: '/cleanup/deferred/drop',
+        method: 'POST',
+        label: 'cleanup drop deferred',
+        handler: async (request, response) => {
+          const body = await readJsonBody(request);
+          if (body.all === true) {
+            const count = clearDeferred();
+            return send(response, 200, { ok: true, cleared: count });
+          }
+          const id = typeof body.id === 'string' ? body.id : '';
+          if (!SESSION_ID.test(id)) return send(response, 400, { ok: false, error: '会话标识不合法' });
+          return send(response, 200, { ok: true, removed: removeDeferred(id) });
+        },
+      },
+      {
+        // 最近的审计记录，新的在前。`limit` 默认 50，上限 500。
+        path: '/cleanup/audit',
+        method: 'GET',
+        label: 'cleanup audit',
+        handler: async (request, response) => {
+          const url = String(request.url || '');
+          const match = /[?&]limit=(\d+)/.exec(url);
+          const limit = Math.min(500, Math.max(1, match ? Number(match[1]) : 50));
+          return send(response, 200, { ok: true, entries: readAudit(limit) });
         },
       },
     ];
