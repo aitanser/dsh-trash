@@ -88,7 +88,7 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 ```yaml
 - id: cleanup
-  name: '@local/dsh-cleanup'
+  name: 'dsh-cleanup'
   config:
     trashRetentionDays: 30
     trashAutoPurge: true
@@ -96,4 +96,5 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 ## 卸载
 
-从 profile 的 bundles 移除 `@local/dsh-cleanup`。已删除的会话不会回来，`~/.dsh/session-trash` 保留。
+从 profile 的 bundles 移除 `dsh-cleanup`。已删除的会话不会回来，`~/.dsh/session-trash` 保留。
+

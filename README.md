@@ -95,6 +95,24 @@ DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于
 | 过期判断依赖目录名时间戳 | 系统时钟回拨会算错 |
 | 仅测试于 Windows | macOS / Linux 未验证 |
 
+## 版本支持
+
+在 **DSH `0.3.0-rc.2` 与 `0.3.0-rc.3`** 上开发和实测。
+
+`package.json` 里的 `engines.dsh` 范围是 `>=0.2.0-rc.1 <0.5.0`。
+
+**下限 `0.2.0-rc.1` 的依据**——本插件的三个依赖都在这一版齐备：
+
+| 依赖 | 具备时间 | 怎么确认的 |
+|---|---|---|
+| 会话菜单 slot `sidebar.workspaces.session.menu.item` | **`0.2.0-rc.1` 起** | 逐版本 grep `dsh-client-ui-workspace` 的 `client.js`：`0.0.1-rc.1` / `0.1.0-rc.2` / `0.1.0-rc.7` 全都没有，`0.2.0-rc.1` 起有 |
+| `session.*.jsonl.zstd` 持久化 | **`0.2.0-rc.1` 起** | grep `dsh-session-persistence-jsonl`：`0.2.0-rc.1` 起代码里就有 `zstd` 与 `jsonl` |
+| `ctx.webServer.register()` | DSH 核心服务 | 同期已有 |
+
+**实测范围与声明范围不同**：只在 `0.3.0-rc.2`/`rc.3` 上真跑过；`0.2.x` 依赖齐备但未实测，`0.4.x` 未测。其它版本遇到问题请开 issue 并附 `~/.dsh/dsh-cleanup.log`。
+
+**上限 `<0.5.0` 是刻意的**：不是嫌兼容麻烦，是给自己一个重新审查的触发点。DSH 大改磁盘布局时，**装不上比装上了删错东西安全**。
+
 ## 开发
 
 ```

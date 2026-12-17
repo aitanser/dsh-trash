@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-export const name = '@local/dsh-cleanup';
+export const name = 'dsh-cleanup';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 // 两种时间戳并存：新版 `YYYYMMDD-HHmmss`，早期内部实现 `YYYY-MM-DDTHH-mm-ss-SSSZ`。
@@ -904,3 +904,4 @@ export function apply(ctx, config = {}) {
     note(`mounted ${routes.length} cleanup routes`);
   });
 }
+

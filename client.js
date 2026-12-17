@@ -11,7 +11,7 @@
  * filesystem.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-cleanup',
+  id: 'dsh-cleanup',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -766,3 +766,4 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
