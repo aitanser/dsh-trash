@@ -2,7 +2,7 @@
 # 回收站保留策略：超过 30 天的备份自动清理；设为 0 表示永久保留。
 - insert:
     - id: cleanup
-      name: 'dsh-cleanup'
+      name: 'dsh-trash'
       config:
         trashRetentionDays: 30
         trashAutoPurge: true

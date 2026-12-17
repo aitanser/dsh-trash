@@ -8,7 +8,7 @@
 
 | é¡¹ | ç¶æ |
 |---|---|
-| åå | `dsh-cleanup`ï¼å·²ä» `@local/dsh-cleanup` æ¹ï¼ |
+| åå | `dsh-trash`ï¼å·²ä» `@local/dsh-trash` æ¹ï¼ |
 | `dsh.bundle` | â package.json å·²å£°æ |
 | `icon.png` | â `assets/icon.png`ï¼512Ã512ï¼ |
 | `engines.dsh` | â `>=0.3.0-rc.1 <0.4.0` |
@@ -52,10 +52,10 @@
 ## 2. æ tarball
 
 ```powershell
-cd C:\Users\luo\Documents\deepseek-harness\default-workspace\dsh-cleanup
+cd C:\Users\luo\Documents\deepseek-harness\default-workspace\dsh-trash
 npm pack
-# äº§ç©ï¼dsh-cleanup-0.1.0.tgz
-Rename-Item dsh-cleanup-0.1.0.tgz dsh-cleanup.tgz
+# äº§ç©ï¼dsh-trash-0.1.0.tgz
+Rename-Item dsh-trash-0.1.0.tgz dsh-trash.tgz
 ```
 
 **ä¸ºä»ä¹å¿é¡»æ¹å**ï¼è§èåæââ`latest/download/` åªå¨è¯·æ±æ¶è§£æ latestï¼**æä»¶åæ¯ç§å­é¢åç**ãå¸¦çæ¬å·çæä»¶åæäº¤å½å¤©ææï¼ä½ ä¸æ¬¡åçå°± 404ï¼èä¸æ²¡äººä¼åç°ã
@@ -64,11 +64,11 @@ Rename-Item dsh-cleanup-0.1.0.tgz dsh-cleanup.tgz
 
 ```
 æ¹æ¡ Aï¼æ¨èï¼ï¼èµäº§åä¸å¸¦çæ¬
-  dsh-cleanup.tgz
-  â https://github.com/<ä½ >/dsh-cleanup/releases/latest/download/dsh-cleanup.tgz
+  dsh-trash.tgz
+  â https://github.com/<ä½ >/dsh-trash/releases/latest/download/dsh-trash.tgz
 
 æ¹æ¡ Bï¼éä½ tagï¼æä»¶åå¯å¸¦çæ¬
-  â https://github.com/<ä½ >/dsh-cleanup/releases/download/v0.1.0/dsh-cleanup-0.1.0.tgz
+  â https://github.com/<ä½ >/dsh-trash/releases/download/v0.1.0/dsh-trash-0.1.0.tgz
 ```
 
 ---
@@ -76,12 +76,12 @@ Rename-Item dsh-cleanup-0.1.0.tgz dsh-cleanup.tgz
 ## 3. å»ºä»åºå¹¶æ¨ä»£ç 
 
 ```powershell
-cd C:\Users\luo\Documents\deepseek-harness\default-workspace\dsh-cleanup
+cd C:\Users\luo\Documents\deepseek-harness\default-workspace\dsh-trash
 git init -b main
 git add -A
 git commit -m "feat: DSH session cleanup plugin v0.1.0"
 
-gh repo create dsh-cleanup --public --source=. --push `
+gh repo create dsh-trash --public --source=. --push `
   --description "Delete DeepSeek Harness sessions with backup, trash restore and batch cleanup"
 ```
 
@@ -98,7 +98,7 @@ gh repo view --web
 ## 4. å»º Release å¹¶ä¸ä¼  tarball
 
 ```powershell
-gh release create v0.1.0 dsh-cleanup.tgz `
+gh release create v0.1.0 dsh-trash.tgz `
   --title "v0.1.0" `
   --notes "Session cleanup: delete with backup, trash restore, batch cleanup, markdown export."
 ```
@@ -106,7 +106,7 @@ gh release create v0.1.0 dsh-cleanup.tgz `
 éªè¯ä¸è½½é¾æ¥å¯è®¿é®ï¼**è¿ä¸æ­¥å«è·³è¿**ï¼å®æ¯æç¨¿åå«äººå®éç¹çé£æ¡ï¼ï¼
 
 ```powershell
-curl.exe -sIL "https://github.com/<ä½ çè´¦å·>/dsh-cleanup/releases/latest/download/dsh-cleanup.tgz" |
+curl.exe -sIL "https://github.com/<ä½ çè´¦å·>/dsh-trash/releases/latest/download/dsh-trash.tgz" |
   Select-String "HTTP/"
 # åºçå° 302 â 200
 ```
@@ -132,12 +132,12 @@ Get-Content "data/plugins/<éä¾¿ä¸ä¸ª>.yml"
 ### 5.2 æäº¤ PR
 
 ```powershell
-git checkout -b add-dsh-cleanup
-# æ°å¢ data/plugins/dsh-cleanup.yml
+git checkout -b add-dsh-trash
+# æ°å¢ data/plugins/dsh-trash.yml
 git add -A
-git commit -m "Add dsh-cleanup"
-git push -u origin add-dsh-cleanup
-gh pr create --title "Add dsh-cleanup" --body "Session cleanup plugin: delete with backup, trash restore, batch cleanup."
+git commit -m "Add dsh-trash"
+git push -u origin add-dsh-trash
+gh pr create --title "Add dsh-trash" --body "Session cleanup plugin: delete with backup, trash restore, batch cleanup."
 ```
 
 **ä¸ä¸ª PR æå¤ 3 æ¡**ï¼ä½ åªå ä¸æ¡ï¼æ²¡é®é¢ã
