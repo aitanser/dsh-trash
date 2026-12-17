@@ -1,5 +1,5 @@
 /**
- * dsh-cleanup — Client half.
+ * dsh-trash — Client half.
  *
  * Two surfaces:
  *  1. A row in the Session context menu (`sidebar.workspaces.session.menu.item`)
@@ -11,7 +11,7 @@
  * filesystem.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-cleanup',
+  id: 'dsh-trash',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

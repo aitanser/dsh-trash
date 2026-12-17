@@ -1,5 +1,5 @@
 /**
- * dsh-cleanup — Host half.
+ * dsh-trash — Host half.
  *
  * Session deletion for DSH, which only archives. Everything destructive is
  * guarded: the session directory is copied into `~/.dsh/session-trash` first,
@@ -35,7 +35,7 @@ import { locate, copyTree, removeTree, stampName, summarise, listSessions, delet
 import { listTrash, restoreOne, purgeOne, purgeAll, trashAgeDays, purgeExpired, TRASH_ENTRY } from './lib/trash.js';
 import { readJournalLines, textOf, renderMarkdown } from './lib/export-md.js';
 
-export const name = 'dsh-cleanup';
+export const name = 'dsh-trash';
 
 const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
