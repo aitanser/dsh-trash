@@ -15,6 +15,56 @@
       // 分页：每页 100 条。服务端只对当前页读血缘，403 个会话从 875 ms 降到约 120 ms。
       const PAGE_SIZE = 100;
       const [page, setPage] = React.useState(0);
+      const [usage, setUsage] = React.useState(null);
+
+      /** 按需统计 token：传一批 id，结果并进 usage。 */
+      const loadUsage = React.useCallback((ids) => {
+        if (!ids || !ids.length) return;
+        setBusy(true);
+        post('/cleanup/usage', { ids })
+          .then((payload) => {
+            setUsage((prev) => ({ ...(prev || {}), ...(payload.usage || {}) }));
+          })
+          .catch((cause) => setError(cause.message))
+          .finally(() => setBusy(false));
+      }, []);
+
+      /** 清空整个工作区：先 dryRun 预览，确认后带 force 再执行。 */
+      const clearWorkspace = React.useCallback(
+        (key) => {
+          setBusy(true);
+          post('/cleanup/workspace/clear', { key })
+            .then((preview) => {
+              const total = preview.total || 0;
+              const freed = preview.freedBytes || 0;
+              if (!total) {
+                setBusy(false);
+                window.alert(`该工作区没有可删除的会话（共 ${total} 个）。`);
+                return;
+              }
+              const ok = window.confirm(
+                `即将删除工作区「${key}」下的 ${total} 个会话，释放约 ${bytes(freed)}。\n\n` +
+                  '删除前每个会话都会备份到回收站，可在「回收站」页签还原。确定继续？',
+              );
+              if (!ok) {
+                setBusy(false);
+                return;
+              }
+              return post('/cleanup/workspace/clear', { key, force: true }).then((result) => {
+                window.alert(
+                  `已删除 ${result.deleted || 0} 个会话，释放 ${bytes(result.freedBytes || 0)}。` +
+                    (result.failed && result.failed.length ? `\n失败 ${result.failed.length} 个。` : ''),
+                );
+                reload();
+              });
+            })
+            .catch((cause) => {
+              setError(cause.message);
+              setBusy(false);
+            });
+        },
+        [reload],
+      );
 
       const reload = React.useCallback(
         (targetPage) => {
@@ -87,6 +137,17 @@
       }, [sessions, needle, sortBy]);
 
       const pickedBytes = sessions.reduce((sum, s) => (picked[s.id] ? sum + s.sizeBytes : sum), 0);
+
+      /**
+       * 分支会话的 id 集合。
+       * 只用来加视觉标记——`parentSessionId` 是单向引用，父级可能已被删除，
+       * 所以不画树，只标出「这是分支会话」。
+       */
+      const childIds = React.useMemo(() => {
+        const set = new Set();
+        for (const row of sessions) if (row.parentSessionId) set.add(row.id);
+        return set;
+      }, [sessions]);
 
       const grid = {
         width: '100%',
@@ -304,7 +365,9 @@
                             h(
                               'span',
                               {
-                                title: s.title ? `${s.title}\n${s.id}` : s.id,
+                                title: (s.parentSessionId
+                                  ? `分支会话，父级 ${s.parentSessionId}${sessions.some((x) => x.id === s.parentSessionId) ? '' : '（已删除）'}\n`
+                                  : '') + (s.title ? `${s.title}\n${s.id}` : s.id),
                                 style: {
                                   display: 'inline-block',
                                   maxWidth: '320px',
@@ -314,6 +377,9 @@
                                   verticalAlign: 'bottom',
                                 },
                               },
+                              childIds.has(s.id)
+                                ? h('span', { key: 'mark', style: { opacity: 0.5, marginRight: 4 } }, '└')
+                                : null,
                               s.title || s.id.slice(0, 8),
                             ),
                           ),
@@ -386,7 +452,7 @@
               : null,
             tab === 'deferred' ? renderDeferred(deferred, deferredRun, run, busy) : null,
             tab === 'audit' ? renderAudit(audit) : null,
-            tab === 'overview' ? renderOverview(summary, sessions, trash, health, lock) : null,
+            tab === 'overview' ? renderOverview(summary, sessions, trash, health, lock, usage, loadUsage, clearWorkspace, busy) : null,
             tab === 'sessions' && pageCount > 1
               ? h(
                   'div',
@@ -480,16 +546,22 @@
       );
     }
 
-    function renderOverview(summary, sessions, trash, health, lock) {
+    function renderOverview(summary, sessions, trash, health, lock, usage, onLoadUsage, onClearWorkspace, busy) {
       const byWorkspace = {};
       for (const s of sessions) {
         const k = s.workspaceKey || '（未知）';
-        if (!byWorkspace[k]) byWorkspace[k] = { count: 0, bytes: 0, last: 0 };
+        if (!byWorkspace[k]) byWorkspace[k] = { count: 0, bytes: 0, last: 0, tokens: 0, loaded: 0 };
         byWorkspace[k].count += 1;
         byWorkspace[k].bytes += s.sizeBytes || 0;
         if (s.lastActive > byWorkspace[k].last) byWorkspace[k].last = s.lastActive;
+        const u = usage && usage[s.id];
+        if (u) {
+          byWorkspace[k].tokens += (u.inputTokens || 0) + (u.outputTokens || 0);
+          byWorkspace[k].loaded += 1;
+        }
       }
       const rows = Object.keys(byWorkspace).sort((a, b) => byWorkspace[b].bytes - byWorkspace[a].bytes);
+      const usageLoaded = usage ? Object.keys(usage).length : 0;
 
       return h(
         'div',
@@ -498,7 +570,7 @@
           'div',
           { style: { display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.95em' } },
           h('span', {}, `${TEXT.overviewSessions}: ${summary.sessionCount}`),
-          h('span', {}, `${TEXT.overviewBytes}: ${bytes(summary.sessionBytes)}`),
+          h('span', {}, `${TEXT.overviewBytes}: ${bytes(summary.sessionBytes)}${summary.sessionBytesScope === 'page' ? '（当前页）' : ''}`),
           h('span', {}, `${TEXT.trashTab}: ${summary.trashCount} 份 / ${summary.trashSessions} 个会话 / ${bytes(summary.trashBytes)}`),
           h('span', {}, `${TEXT.overviewHealth}: ${health && health.ok ? '正常' : '异常'}`),
           h('span', {}, `${TEXT.overviewLock}: ${lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree}`),
@@ -507,9 +579,32 @@
           ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginBottom: 10, fontSize: '0.9em' } }, '磁盘布局与预期不符：' + (health.issues || []).join('；'))
           : null,
         h(
+          'div',
+          { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 } },
+          h(
+            'button',
+            { type: 'button', style: button(), disabled: busy || !onLoadUsage, onClick: () => onLoadUsage && onLoadUsage(sessions.map((s) => s.id)) },
+            usageLoaded ? `已统计 ${usageLoaded} 个会话的 token，重新统计` : '统计当前页 token',
+          ),
+          h('span', { style: { fontSize: '0.85em', opacity: 0.65 } }, '按需统计：扫会话日志较慢，不自动做'),
+        ),
+        h(
           'table',
           { style: grid },
-          h('thead', {}, h('tr', {}, h('th', { style: headCell }, TEXT.overviewWorkspaces), h('th', { style: headCell }, TEXT.overviewSessions), h('th', { style: headCell }, TEXT.overviewBytes), h('th', { style: headCell }, TEXT.overviewLastActive))),
+          h(
+            'thead',
+            {},
+            h(
+              'tr',
+              {},
+              h('th', { style: headCell }, TEXT.overviewWorkspaces),
+              h('th', { style: headCell }, TEXT.overviewSessions),
+              h('th', { style: headCell }, TEXT.overviewBytes),
+              h('th', { style: headCell }, 'Token'),
+              h('th', { style: headCell }, TEXT.overviewLastActive),
+              h('th', { style: headCell }, ''),
+            ),
+          ),
           h(
             'tbody',
             {},
@@ -517,10 +612,29 @@
               h(
                 'tr',
                 { key: k, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
-                cell(k, { style: { fontFamily: 'monospace', fontSize: '0.85em', maxWidth: 340 } }),
+                cell(k, { style: { fontFamily: 'monospace', fontSize: '0.85em', maxWidth: 300 } }),
                 cell(String(byWorkspace[k].count)),
                 cell(bytes(byWorkspace[k].bytes)),
+                cell(
+                  byWorkspace[k].loaded
+                    ? byWorkspace[k].tokens.toLocaleString('zh')
+                    : '—',
+                  { style: { fontSize: '0.9em', opacity: byWorkspace[k].loaded ? 1 : 0.5 } },
+                ),
                 cell(when(byWorkspace[k].last), { style: { fontSize: '0.9em', opacity: 0.85 } }),
+                cell(
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      style: button('danger'),
+                      disabled: busy || !onClearWorkspace,
+                      title: '先预览，再确认删除整个工作区的会话',
+                      onClick: () => onClearWorkspace && onClearWorkspace(k),
+                    },
+                    '清空工作区',
+                  ),
+                ),
               ),
             ),
           ),
