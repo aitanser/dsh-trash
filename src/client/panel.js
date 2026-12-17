@@ -47,6 +47,10 @@
       const sessions = (state && state.sessions) || [];
       const summary = (state && state.summary) || {};
       const health = (state && state.health) || null;
+      const deferred = (state && state.deferred) || [];
+      const deferredRun = (state && state.deferredRun) || null;
+      const audit = (state && state.audit) || [];
+      const lock = (state && state.lock) || null;
 
       // 搜索匹配标题与 id；排序只影响展示顺序，不影响已勾选项。
       const needle = query.trim().toLowerCase();
@@ -114,6 +118,21 @@
                 'button',
                 { type: 'button', style: button(tab === 'trash' ? 'danger' : ''), onClick: () => setTab('trash') },
                 TEXT.trashTab,
+              ),
+              h(
+                'button',
+                { type: 'button', style: button(tab === 'deferred' ? 'danger' : ''), onClick: () => setTab('deferred') },
+                TEXT.deferredTab + (deferred.length ? ` (${deferred.length})` : ''),
+              ),
+              h(
+                'button',
+                { type: 'button', style: button(tab === 'audit' ? 'danger' : ''), onClick: () => setTab('audit') },
+                TEXT.auditTab,
+              ),
+              h(
+                'button',
+                { type: 'button', style: button(tab === 'overview' ? 'danger' : ''), onClick: () => setTab('overview') },
+                TEXT.overviewTab,
               ),
               h('span', { style: { flex: '1 1 auto' } }),
               tab === 'sessions' && sessions.length
@@ -347,8 +366,136 @@
                   TEXT.purgeAll,
                 )
               : null,
+            tab === 'deferred' ? renderDeferred(deferred, deferredRun, run, busy) : null,
+            tab === 'audit' ? renderAudit(audit) : null,
+            tab === 'overview' ? renderOverview(summary, sessions, trash, health, lock) : null,
             h('button', { type: 'button', style: button(), onClick: reload, disabled: busy }, busy ? TEXT.loading : '刷新'),
             h('button', { type: 'button', style: button('primary'), onClick: onClose }, '关闭'),
+          ),
+        ),
+      );
+    }
+
+    /* ---------- 三个新页签 ---------- */
+
+    function renderDeferred(rows, runInfo, run, busy) {
+      if (!rows.length) return h('div', { style: { opacity: 0.65 } }, TEXT.deferredEmpty);
+      const failed = runInfo && runInfo.failed ? runInfo.failed.length : 0;
+      return h(
+        'div',
+        {},
+        runInfo && (runInfo.tried || failed)
+          ? h(
+              'div',
+              { style: { fontSize: '0.9em', opacity: 0.75, marginBottom: 10 } },
+              `本次尝试 ${runInfo.tried} 项，成功 ${runInfo.succeeded} 项，仍排队 ${runInfo.remained} 项` +
+                (failed ? `，失败 ${failed} 项` : ''),
+            )
+          : null,
+        h(
+          'div',
+          { style: { display: 'flex', gap: 8, marginBottom: 10 } },
+          h('button', { type: 'button', style: button(), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/run', {})) }, TEXT.deferredRetry),
+          h('button', { type: 'button', style: button('danger'), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/drop', { all: true })) }, TEXT.deferredDropAll),
+        ),
+        h(
+          'table',
+          { style: grid },
+          h('thead', {}, h('tr', {}, h('th', { style: headCell }, '会话'), h('th', { style: headCell }, '原因'), h('th', { style: headCell }, '入队时间'), h('th', { style: headCell }, ''))),
+          h(
+            'tbody',
+            {},
+            rows.map((d) =>
+              h(
+                'tr',
+                { key: d.id, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
+                cell(d.title || d.id.slice(0, 8)),
+                cell(
+                  (d.stuck ? TEXT.deferredStuck + '：' : '') + (d.lastError || d.reason || '—'),
+                  { style: { fontSize: '0.9em', opacity: 0.8, maxWidth: 260 } },
+                ),
+                cell(when(d.enqueuedAt), { style: { fontSize: '0.9em', opacity: 0.8 } }),
+                cell(
+                  h(
+                    'button',
+                    { type: 'button', style: button('danger'), disabled: busy, onClick: () => run(() => post('/cleanup/deferred/drop', { id: d.id })) },
+                    TEXT.deferredDrop,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    function renderAudit(rows) {
+      if (!rows.length) return h('div', { style: { opacity: 0.65 } }, TEXT.auditEmpty);
+      return h(
+        'table',
+        { style: grid },
+        h('thead', {}, h('tr', {}, h('th', { style: headCell }, TEXT.auditWhen), h('th', { style: headCell }, TEXT.auditAction), h('th', { style: headCell }, TEXT.auditTarget), h('th', { style: headCell }, TEXT.auditResult), h('th', { style: headCell }, TEXT.auditBackup))),
+        h(
+          'tbody',
+          {},
+          rows.map((a, i) =>
+            h(
+              'tr',
+              { key: a.at + ':' + i, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
+              cell(when(a.at), { style: { fontSize: '0.9em', opacity: 0.85 } }),
+              cell(a.action || '—'),
+              cell(a.title || (a.id || '').slice(0, 8), { style: { maxWidth: 240 } }),
+              cell(a.ok ? '成功' : '失败：' + (a.error || ''), { style: { color: a.ok ? undefined : 'var(--dsw-alias-text-danger, #d14343)', fontSize: '0.9em' } }),
+              cell(a.backup ? (a.backupSha ? a.backup + ' (' + a.backupSha.slice(0, 8) + ')' : a.backup) : '—', { style: { fontFamily: 'monospace', fontSize: '0.9em', opacity: 0.85 } }),
+            ),
+          ),
+        ),
+      );
+    }
+
+    function renderOverview(summary, sessions, trash, health, lock) {
+      const byWorkspace = {};
+      for (const s of sessions) {
+        const k = s.workspaceKey || '（未知）';
+        if (!byWorkspace[k]) byWorkspace[k] = { count: 0, bytes: 0, last: 0 };
+        byWorkspace[k].count += 1;
+        byWorkspace[k].bytes += s.sizeBytes || 0;
+        if (s.lastActive > byWorkspace[k].last) byWorkspace[k].last = s.lastActive;
+      }
+      const rows = Object.keys(byWorkspace).sort((a, b) => byWorkspace[b].bytes - byWorkspace[a].bytes);
+
+      return h(
+        'div',
+        {},
+        h(
+          'div',
+          { style: { display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.95em' } },
+          h('span', {}, `${TEXT.overviewSessions}: ${summary.sessionCount}`),
+          h('span', {}, `${TEXT.overviewBytes}: ${bytes(summary.sessionBytes)}`),
+          h('span', {}, `${TEXT.trashTab}: ${summary.trashCount} 份 / ${summary.trashSessions} 个会话 / ${bytes(summary.trashBytes)}`),
+          h('span', {}, `${TEXT.overviewHealth}: ${health && health.ok ? '正常' : '异常'}`),
+          h('span', {}, `${TEXT.overviewLock}: ${lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree}`),
+        ),
+        health && health.ok === false
+          ? h('div', { style: { color: 'var(--dsw-alias-text-danger, #d14343)', marginBottom: 10, fontSize: '0.9em' } }, '磁盘布局与预期不符：' + (health.issues || []).join('；'))
+          : null,
+        h(
+          'table',
+          { style: grid },
+          h('thead', {}, h('tr', {}, h('th', { style: headCell }, TEXT.overviewWorkspaces), h('th', { style: headCell }, TEXT.overviewSessions), h('th', { style: headCell }, TEXT.overviewBytes), h('th', { style: headCell }, TEXT.overviewLastActive))),
+          h(
+            'tbody',
+            {},
+            rows.map((k) =>
+              h(
+                'tr',
+                { key: k, style: { borderBottom: '1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,0.12))' } },
+                cell(k, { style: { fontFamily: 'monospace', fontSize: '0.85em', maxWidth: 340 } }),
+                cell(String(byWorkspace[k].count)),
+                cell(bytes(byWorkspace[k].bytes)),
+                cell(when(byWorkspace[k].last), { style: { fontSize: '0.9em', opacity: 0.85 } }),
+              ),
+            ),
           ),
         ),
       );
