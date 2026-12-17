@@ -15,12 +15,12 @@
     "client.js",
     "lib",
     "src",
+    "build.mjs",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
     "icon.svg",
     "assets",
-    "screenshots.json",
     "README.md",
     "LICENSE"
   ],
