@@ -39,6 +39,7 @@ import { audit, readAudit, fingerprint } from './lib/audit.js';
 import { enqueueDeferred, processDeferred, listDeferred, removeDeferred, clearDeferred } from './lib/deferred.js';
 import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js';
 import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
+import { sessionUsage } from './lib/usage.js';
 
 export const name = 'dsh-trash';
 
@@ -125,6 +126,38 @@ export function apply(ctx, config = {}) {
             },
             page: { offset, limit, total },
           });
+        },
+      },
+      {
+        // token 用量单独一条路由。
+        // `/cleanup/state` 返回的是分页列表，给它附带用量会让每次打开面板都扫日志
+        // （774 条消息 265 ms，100 个会话就是几十秒）。这里由前端按需请求。
+        path: '/cleanup/usage',
+        method: 'POST',
+        label: 'cleanup usage',
+        handler: async (request, response) => {
+          const body = await readJsonBody(request);
+          const ids = Array.isArray(body.ids)
+            ? body.ids.filter((v) => typeof v === 'string' && SESSION_ID.test(v))
+            : [];
+          if (ids.length === 0) return send(response, 400, { ok: false, error: '缺少会话 id' });
+          if (ids.length > 200) return send(response, 400, { ok: false, error: '一次最多 200 个会话' });
+
+          const usage = {};
+          for (const id of ids) {
+            const found = locate(id);
+            if (!found || !found.dir) {
+              usage[id] = null;
+              continue;
+            }
+            try {
+              usage[id] = sessionUsage(found.dir);
+            } catch (cause) {
+              note(`读取用量失败 ${id}: ${(cause && cause.message) || cause}`);
+              usage[id] = null;
+            }
+          }
+          return send(response, 200, { ok: true, usage });
         },
       },
       {
