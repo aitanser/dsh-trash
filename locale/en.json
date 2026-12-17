@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session cleanup",
+    "description": "Adds a Delete action to the Session context menu; each removal is backed up to ~/.dsh/session-trash first."
+  }
+}
