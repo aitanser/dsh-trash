@@ -53,7 +53,13 @@ function logFile() {
   try {
     const home = process.env.USERPROFILE || process.env.HOME;
     if (!home) return null;
-    return path.join(home, '.dsh', 'dsh-cleanup.log');
+    const dir = path.join(home, '.dsh', 'dsh-cleanup');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      // 同上：写不了日志也不能挡住主流程。
+    }
+    return path.join(dir, 'dsh-cleanup.log');
   } catch {
     return null;
   }
@@ -136,10 +142,21 @@ function candidates(id) {
   return [id, `session-${id}`];
 }
 
-const STATE_FILE_NAME = 'dsh-cleanup-state.json';
+const STATE_FILE_NAME = 'state.json';
+
+/** 插件数据目录，与 dsh-patchkit 的 `~/.dsh/patchkit/` 保持同一约定。 */
+function dataDir() {
+  const dir = path.join(homePath(), 'dsh-cleanup');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch {
+    // 建不出来时，读写在调用处各自失败并各自兜底。
+  }
+  return dir;
+}
 
 function statePath() {
-  return path.join(homePath(), STATE_FILE_NAME);
+  return path.join(dataDir(), STATE_FILE_NAME);
 }
 
 /** 读插件自己的状态（目前只记「演练是否完成」）。读失败一律当空，不阻断功能。 */

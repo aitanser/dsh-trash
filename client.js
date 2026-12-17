@@ -15,7 +15,6 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
-
     const TEXT = {
       searchHint: '搜索标题或 ID',
       sortRecent: '按最近活动',
@@ -171,7 +170,6 @@ window.__ModuleLoader__.load({
       justifyContent: 'flex-end',
       gap: '8px',
     };
-
     function button(kind) {
       const base = {
         padding: '6px 14px',
@@ -210,7 +208,6 @@ window.__ModuleLoader__.load({
     }
 
     // --- confirmation dialog (single session) ----------------------------
-
     function ConfirmDialog(props) {
       const { sessionId, title, onClose } = props;
       const [stat, setStat] = React.useState(null);
@@ -318,7 +315,6 @@ window.__ModuleLoader__.load({
     }
 
     // --- management panel -------------------------------------------------
-
     function cell(text, opts) {
       return h('td', { style: { padding: '6px 8px', ...(opts || {}) } }, text);
     }
@@ -676,7 +672,6 @@ window.__ModuleLoader__.load({
     }
 
     // --- menu row ---------------------------------------------------------
-
     function rowStyle(hovered) {
       return {
         display: 'flex',
@@ -727,7 +722,6 @@ window.__ModuleLoader__.load({
     }
 
     // --- settings row -----------------------------------------------------
-
     function SettingsRow() {
       const [open, setOpen] = React.useState(false);
       return h(

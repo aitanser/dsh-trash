@@ -26,7 +26,7 @@ DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于
 | **搜索与排序** | 按标题/ID 过滤，按最近活动、体积或标题排序 |
 | **空会话快捷筛选** | 一键勾选「小于 100 KB 且 7 天无活动」的会话 |
 | **结构探测** | 磁盘布局不符合预期时**拒绝所有删除操作**，只允许读 |
-| **操作日志** | 每一步写入 `~/.dsh/dsh-cleanup.log`（超 1 MB 自动轮转） |
+| **操作日志** | 每一步写入 `~/.dsh/dsh-cleanup/dsh-cleanup.log`（超 1 MB 自动轮转） |
 
 ## 安装
 
@@ -53,7 +53,7 @@ DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于
 ~/.dsh/sessions/<工作区编码>/<会话id>/session.v4.jsonl.zstd    ← 被删除
 ~/.dsh/storages/session_projcache/sessions/session-<id>.json   ← 被删除
 ~/.dsh/session-trash/<时间戳>/<工作区编码>/<会话id>/            ← 备份在这里
-~/.dsh/dsh-cleanup.log                                        ← 操作日志
+~/.dsh/dsh-cleanup/dsh-cleanup.log                                        ← 操作日志
 ```
 
 回收站备份保留**完整的原始目录**，直接复制回去就能手工还原。
@@ -109,7 +109,7 @@ DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于
 | `session.*.jsonl.zstd` 持久化 | **`0.2.0-rc.1` 起** | grep `dsh-session-persistence-jsonl`：`0.2.0-rc.1` 起代码里就有 `zstd` 与 `jsonl` |
 | `ctx.webServer.register()` | DSH 核心服务 | 同期已有 |
 
-**实测范围与声明范围不同**：只在 `0.3.0-rc.2`/`rc.3` 上真跑过；`0.2.x` 依赖齐备但未实测，`0.4.x` 未测。其它版本遇到问题请开 issue 并附 `~/.dsh/dsh-cleanup.log`。
+**实测范围与声明范围不同**：只在 `0.3.0-rc.2`/`rc.3` 上真跑过；`0.2.x` 依赖齐备但未实测，`0.4.x` 未测。其它版本遇到问题请开 issue 并附 `~/.dsh/dsh-cleanup/dsh-cleanup.log`。
 
 **上限 `<0.5.0` 是刻意的**：不是嫌兼容麻烦，是给自己一个重新审查的触发点。DSH 大改磁盘布局时，**装不上比装上了删错东西安全**。
 

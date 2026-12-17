@@ -33,7 +33,7 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 4. 可选：把会话日志解压成 Markdown 一起存进备份
 5. 删除会话目录
 6. 删除投影检查点 ~/.dsh/storages/session_projcache/sessions/session-<id>.json
-7. 记录到 ~/.dsh/dsh-cleanup.log
+7. 记录到 ~/.dsh/dsh-cleanup/dsh-cleanup.log
 ```
 
 ## 路由
@@ -55,7 +55,7 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 - 备份标识必须匹配 `^\d{8}-\d{6}(-\d+)?$`
 - 备份字节数校验失败 → 放弃删除，原数据不动
 - 还原时目标已存在 → 跳过并报告，不覆盖
-- 每次操作写 `~/.dsh/dsh-cleanup.log`
+- 每次操作写 `~/.dsh/dsh-cleanup/dsh-cleanup.log`
 
 ## 已知限制
 
@@ -70,7 +70,7 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 | 状态 | 存哪 | 何时置位 |
 |---|---|---|
-| 未演练 | `~/.dsh/dsh-cleanup-state.json` 无 `drillCompletedAt` | 首次安装 |
+| 未演练 | `~/.dsh/dsh-cleanup/state.json` 无 `drillCompletedAt` | 首次安装 |
 | 已演练 | 同上，带 ISO 时间戳 | **任意一次成功还原之后**自动写入 |
 
 未演练时，删除确认框显示一条黄色提示，建议先删一个测试会话、再去回收站还原一次。**这只是提示，不阻止删除**——强制拦截会让首次使用者卡住，而提示足以让他知道“备份能不能救回来”这件事应该先验证。
@@ -84,7 +84,7 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 | `trashRetentionDays` | `30` | 回收站保留天数。**0 表示永久保留**，负数按 0 处理 |
 | `trashAutoPurge` | `true` | 是否自动清理过期备份；`false` 时只保留手动清空 |
 
-自动清理有两个时机：插件激活后 15 秒执行一次（`setTimeout` + `unref`，不阻塞启动），以及每次读取 `/cleanup/state` 之前。两处都会写 `~/.dsh/dsh-cleanup.log`，回收站页签顶部会显示当前保留天数和本次清理的份数。
+自动清理有两个时机：插件激活后 15 秒执行一次（`setTimeout` + `unref`，不阻塞启动），以及每次读取 `/cleanup/state` 之前。两处都会写 `~/.dsh/dsh-cleanup/dsh-cleanup.log`，回收站页签顶部会显示当前保留天数和本次清理的份数。
 
 ```yaml
 - id: cleanup
