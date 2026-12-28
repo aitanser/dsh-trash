@@ -142,7 +142,7 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 
 ## 版本支持
 
-在 **DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.5`、`0.4.0-rc.1`** 上开发和实测。
+在 **DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1`** 上开发和实测。
 
 `package.json` 里的 `engines.dsh` 范围是 `>=0.2.3-0 <0.5.0`。
 
@@ -155,7 +155,7 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 | `ctx.webServer.register()` | DSH 核心服务 | 同期已有 |
 | 路由准入 `auth: 'required'` | **`0.2.3-alpha.1` 起** | 本插件六条路由全部声明该字段；该字段之前不存在，装到更早版本等于端点无认证前置 |
 
-**实测范围与声明范围不同**：在 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.5`、`0.4.0-rc.1` 上真跑过。
+**实测范围与声明范围不同**：在 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1` 上真跑过。
 
 `engines.dsh` 下限是 `>=0.2.3-0`，所以 `0.2.3` 起可以装，但**那段没有实测**——依赖齐备不等于验证过，出问题请开 issue 并附 `~/.dsh/dsh-trash/dsh-trash.log`。`0.2.0` ~ `0.2.2` 会被 `engines` 直接挡住，装不上，不必试。下限写成 `-0` 而不是裸 `>=0.2.3`，是因为后者会把 `0.2.3` 的预发布全部排除。
 
