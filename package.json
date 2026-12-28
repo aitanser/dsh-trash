@@ -1,5 +1,5 @@
 {
-  "name": "dsh-trash",
+  "name": "@aitanser/dsh-trash",
   "version": "0.1.1",
   "type": "module",
   "description": "Session cleanup for DeepSeek Harness: delete a session with backup, trash restore, batch delete and markdown export.",
@@ -40,6 +40,9 @@
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "license": "Apache-2.0"
 }
