@@ -41,6 +41,7 @@ import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js
 import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
 import { sessionUsage } from './lib/usage.js';
 import { announceRemoved, announceAdded, bareSessionId } from './lib/announce.js';
+import { identity } from './lib/version.js';
 
 export const name = 'dsh-trash';
 
@@ -98,6 +99,21 @@ export function apply(ctx, config = {}) {
 
   ctx.inject?.(['webServer'], (web) => {
     const routes = [
+      {
+        // 版本身份：说清「装的是哪一份」。tarball URL 不携带版本，内容变了
+        // 地址不变，所以装完就无从判断。指纹比版本号更硬——覆盖发布也能看出来。
+        path: '/cleanup/version',
+        method: 'GET',
+        label: 'cleanup version',
+        handler: async (request, response) => {
+          const url = new URL(request.url || '/', 'http://localhost');
+          const flag = url.searchParams.get('offline');
+          const offline = flag === '1' || flag === 'true';
+          const result = await identity({ offline });
+          note(`VERSION ${result.version ?? '?'} ${result.status}`);
+          return jsonResponse(response, 200, { ok: true, ...result });
+        },
+      },
       {
         path: '/cleanup/state',
         method: 'GET',

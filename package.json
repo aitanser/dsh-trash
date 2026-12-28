@@ -1,6 +1,6 @@
 {
   "name": "dsh-trash",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Session cleanup for DeepSeek Harness: delete a session with backup, trash restore, batch delete and markdown export.",
@@ -24,7 +24,7 @@
     "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.2.0-rc.1 <0.5.0"
+    "dsh": ">=0.2.3-0 <0.5.0"
   },
   "dsh": {
     "bundle": {
