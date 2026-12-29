@@ -414,6 +414,27 @@
     padding-top: 8px !important;
     gap: 8px !important;
   }
+  .dsht-stats {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    padding: 10px 14px 0 !important;
+  }
+  .dsht-stats > div {
+    min-width: 0 !important;
+    padding: 8px 10px !important;
+  }
+  .dsht-stats > div > div:first-child {
+    font-size: 0.76em !important;
+    margin-bottom: 2px !important;
+  }
+  .dsht-stats > div > div:nth-child(2) {
+    font-size: 1.05em !important;
+  }
+  .dsht-stats > div > div:nth-child(n + 3) {
+    font-size: 0.72em !important;
+    margin-top: 2px !important;
+  }
   .dsht-tabs {
     display: flex !important;
     flex-wrap: nowrap !important;

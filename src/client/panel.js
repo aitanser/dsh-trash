@@ -268,7 +268,7 @@ function Panel(props) {
 
       const stats = h(
         'div',
-        { style: { display: 'flex', gap: 10, flexWrap: 'wrap', padding: '12px 20px 0' } },
+        { className: 'dsht-stats', style: { display: 'flex', gap: 10, flexWrap: 'wrap', padding: '12px 20px 0' } },
         h(Stat, { label: TEXT.overviewSessions, value: String(summary.sessionCount || 0), hint: `${bytes(summary.sessionBytes || 0)}（当前页）` }),
         h(Stat, {
           label: TEXT.trashTab,
