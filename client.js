@@ -11,7 +11,7 @@
  * filesystem.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-trash',
+  id: '@aitanser/dsh-trash',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
@@ -251,6 +251,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         {
+          className: 'dsht-tabs',
           style: {
             display: 'inline-flex',
             alignItems: 'center',
@@ -493,6 +494,72 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M6 6l12 12M18 6L6 18' }),
       );
     }
+
+    /* ---------- 移动端适配 ---------- */
+    //
+    // 手机上面板原先是一张多列表格：列被压窄、字挤在一起、还要横向滚动。
+    // 窄屏（<=680px）下改成卡片：每行一块，单元格竖向堆叠，首列当标题。
+    // 桌面端不命中媒体查询，完全不受影响。
+    //
+    // 为什么是 <style> 而不是内联样式：媒体查询写不进 style 对象；
+    // 规则一律带 !important，因为组件本身用的都是内联样式，优先级更高。
+    const MOBILE_CSS = `
+@media (max-width: 680px) {
+  .dsht-table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    width: 100% !important;
+  }
+  .dsht-table thead { display: none !important; }
+  .dsht-table tbody { display: block !important; }
+  .dsht-table tbody tr {
+    display: block !important;
+    margin: 0 0 8px !important;
+    padding: 10px 12px !important;
+    border: 1px solid var(--dsw-alias-border-l1) !important;
+    border-radius: 10px !important;
+    background: var(--dsw-alias-bg-layer-1) !important;
+  }
+  .dsht-table tbody td {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    font-size: 0.94em !important;
+    line-height: 1.55 !important;
+  }
+  .dsht-table tbody td:first-child {
+    font-weight: 600 !important;
+    font-size: 1em !important;
+    padding-bottom: 6px !important;
+    margin-bottom: 2px !important;
+    border-bottom: 1px dashed var(--dsw-alias-border-l1) !important;
+  }
+  .dsht-table tbody td:first-child > * {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .dsht-table tbody td:last-child {
+    justify-content: flex-end !important;
+    padding-top: 8px !important;
+    gap: 8px !important;
+  }
+  .dsht-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    max-width: 100% !important;
+    scrollbar-width: none;
+  }
+  .dsht-tabs::-webkit-scrollbar { display: none; }
+  .dsht-tabs > button { flex: none !important; padding: 7px 14px !important; }
+}
+`;
     function retentionText(retention) {
       if (!retention) return '';
       if (!retention.days) return TEXT.retentionOff;
@@ -897,7 +964,24 @@ window.__ModuleLoader__.load({
      *  - `inline` —— 其它容器里就地展开的卡片（不盖遮罩）
      *  - 都不传 —— 弹窗
      */
-    function Panel(props) {
+    /**
+ * 移动端（dsh-mobile）会把 <table> 搬进它自己的滚动容器，React 之后卸载这个 table 时
+ * 原父节点里已经没有它，于是抛 removeChild is not a child of this node，整个面板被错误
+ * 边界接管成一片红字。移动层对"只有一个子节点、且 overflow-x 为 auto/scroll"的宿主容器
+ * 是直接复用的，所以这里给每张表套一层这样的容器，它就不会再被搬走。
+ */
+function tableBox(child) {
+  // 顺手挂上 .dsht-table：窄屏下由 MOBILE_CSS 把表格改成卡片列表。
+  const marked =
+    child && child.props
+      ? React.cloneElement(child, {
+          className: [child.props.className, 'dsht-table'].filter(Boolean).join(' '),
+        })
+      : child;
+  return h('div', { style: { overflowX: 'auto', width: '100%', minWidth: 0 } }, marked);
+}
+
+function Panel(props) {
       // `page` 不能直接用这个 prop 名：函数体里已经有分页状态 `[page, setPage]`，
       // 同一作用域重复声明是 SyntaxError，整个 client.js 都加载不起来。
       const { onClose, inline, page: asPage } = props;
@@ -1376,7 +1460,7 @@ window.__ModuleLoader__.load({
           ),
         );
 
-        const table = h(
+        const table = tableBox(h(
           'table',
           { style: grid },
           h(
@@ -1405,7 +1489,7 @@ window.__ModuleLoader__.load({
               }),
             ),
           ),
-        );
+        ));
 
         return h(
           React.Fragment,
@@ -1425,7 +1509,7 @@ window.__ModuleLoader__.load({
           retention
             ? h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, retentionText(retention))
             : null,
-          h(
+          tableBox(h(
             'table',
             { style: grid },
             h(
@@ -1490,7 +1574,7 @@ window.__ModuleLoader__.load({
                 ),
               ),
             ),
-          ),
+          )),
         );
       }
 
@@ -1514,7 +1598,7 @@ window.__ModuleLoader__.load({
               )
             : null,
           h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, TEXT.deferredHint),
-          h(
+          tableBox(h(
             'table',
             { style: grid },
             h(
@@ -1561,7 +1645,7 @@ window.__ModuleLoader__.load({
                 ),
               ),
             ),
-          ),
+          )),
         );
       }
 
@@ -1569,7 +1653,7 @@ window.__ModuleLoader__.load({
 
       function renderAudit() {
         if (!auditRows.length) return h(Empty, { title: TEXT.auditTab, hint: TEXT.auditEmpty });
-        return h(
+        return tableBox(h(
           'table',
           { style: grid },
           h(
@@ -1612,7 +1696,7 @@ window.__ModuleLoader__.load({
               );
             }),
           ),
-        );
+        ));
       }
 
       /* ---------- 总览页 ---------- */
@@ -1654,7 +1738,7 @@ window.__ModuleLoader__.load({
           ),
           keys.length === 0
             ? h(Empty, { title: TEXT.empty, hint: '当前页没有会话。' })
-            : h(
+            : tableBox(h(
                 'table',
                 { style: grid },
                 h(
@@ -1705,7 +1789,7 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                 ),
-              ),
+              )),
         );
       }
     }
@@ -1890,6 +1974,8 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.bg } },
+        // 移动端样式在这里下发一次：媒体查询没法写进内联样式对象。
+        h('style', { key: 'dsht-mobile', dangerouslySetInnerHTML: { __html: MOBILE_CSS } }),
         h(PanelBoundary, {}, h(Panel, { page: true })),
       );
     }

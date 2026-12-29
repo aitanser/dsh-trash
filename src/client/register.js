@@ -42,6 +42,8 @@
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: T.bg } },
+        // 移动端样式在这里下发一次：媒体查询没法写进内联样式对象。
+        h('style', { key: 'dsht-mobile', dangerouslySetInnerHTML: { __html: MOBILE_CSS } }),
         h(PanelBoundary, {}, h(Panel, { page: true })),
       );
     }

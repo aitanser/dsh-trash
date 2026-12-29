@@ -116,6 +116,7 @@
       return h(
         'div',
         {
+          className: 'dsht-tabs',
           style: {
             display: 'inline-flex',
             alignItems: 'center',
@@ -358,3 +359,69 @@
         h('path', { d: 'M6 6l12 12M18 6L6 18' }),
       );
     }
+
+    /* ---------- 移动端适配 ---------- */
+    //
+    // 手机上面板原先是一张多列表格：列被压窄、字挤在一起、还要横向滚动。
+    // 窄屏（<=680px）下改成卡片：每行一块，单元格竖向堆叠，首列当标题。
+    // 桌面端不命中媒体查询，完全不受影响。
+    //
+    // 为什么是 <style> 而不是内联样式：媒体查询写不进 style 对象；
+    // 规则一律带 !important，因为组件本身用的都是内联样式，优先级更高。
+    const MOBILE_CSS = `
+@media (max-width: 680px) {
+  .dsht-table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    width: 100% !important;
+  }
+  .dsht-table thead { display: none !important; }
+  .dsht-table tbody { display: block !important; }
+  .dsht-table tbody tr {
+    display: block !important;
+    margin: 0 0 8px !important;
+    padding: 10px 12px !important;
+    border: 1px solid var(--dsw-alias-border-l1) !important;
+    border-radius: 10px !important;
+    background: var(--dsw-alias-bg-layer-1) !important;
+  }
+  .dsht-table tbody td {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    font-size: 0.94em !important;
+    line-height: 1.55 !important;
+  }
+  .dsht-table tbody td:first-child {
+    font-weight: 600 !important;
+    font-size: 1em !important;
+    padding-bottom: 6px !important;
+    margin-bottom: 2px !important;
+    border-bottom: 1px dashed var(--dsw-alias-border-l1) !important;
+  }
+  .dsht-table tbody td:first-child > * {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .dsht-table tbody td:last-child {
+    justify-content: flex-end !important;
+    padding-top: 8px !important;
+    gap: 8px !important;
+  }
+  .dsht-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    max-width: 100% !important;
+    scrollbar-width: none;
+  }
+  .dsht-tabs::-webkit-scrollbar { display: none; }
+  .dsht-tabs > button { flex: none !important; padding: 7px 14px !important; }
+}
+`;

@@ -11,7 +11,7 @@
  * filesystem.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-trash',
+  id: '@aitanser/dsh-trash',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

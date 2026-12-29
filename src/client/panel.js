@@ -6,7 +6,24 @@
      *  - `inline` —— 其它容器里就地展开的卡片（不盖遮罩）
      *  - 都不传 —— 弹窗
      */
-    function Panel(props) {
+    /**
+ * 移动端（dsh-mobile）会把 <table> 搬进它自己的滚动容器，React 之后卸载这个 table 时
+ * 原父节点里已经没有它，于是抛 removeChild is not a child of this node，整个面板被错误
+ * 边界接管成一片红字。移动层对"只有一个子节点、且 overflow-x 为 auto/scroll"的宿主容器
+ * 是直接复用的，所以这里给每张表套一层这样的容器，它就不会再被搬走。
+ */
+function tableBox(child) {
+  // 顺手挂上 .dsht-table：窄屏下由 MOBILE_CSS 把表格改成卡片列表。
+  const marked =
+    child && child.props
+      ? React.cloneElement(child, {
+          className: [child.props.className, 'dsht-table'].filter(Boolean).join(' '),
+        })
+      : child;
+  return h('div', { style: { overflowX: 'auto', width: '100%', minWidth: 0 } }, marked);
+}
+
+function Panel(props) {
       // `page` 不能直接用这个 prop 名：函数体里已经有分页状态 `[page, setPage]`，
       // 同一作用域重复声明是 SyntaxError，整个 client.js 都加载不起来。
       const { onClose, inline, page: asPage } = props;
@@ -485,7 +502,7 @@
           ),
         );
 
-        const table = h(
+        const table = tableBox(h(
           'table',
           { style: grid },
           h(
@@ -514,7 +531,7 @@
               }),
             ),
           ),
-        );
+        ));
 
         return h(
           React.Fragment,
@@ -534,7 +551,7 @@
           retention
             ? h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, retentionText(retention))
             : null,
-          h(
+          tableBox(h(
             'table',
             { style: grid },
             h(
@@ -599,7 +616,7 @@
                 ),
               ),
             ),
-          ),
+          )),
         );
       }
 
@@ -623,7 +640,7 @@
               )
             : null,
           h('div', { style: { fontSize: '0.85em', color: T.dim, marginBottom: 10 } }, TEXT.deferredHint),
-          h(
+          tableBox(h(
             'table',
             { style: grid },
             h(
@@ -670,7 +687,7 @@
                 ),
               ),
             ),
-          ),
+          )),
         );
       }
 
@@ -678,7 +695,7 @@
 
       function renderAudit() {
         if (!auditRows.length) return h(Empty, { title: TEXT.auditTab, hint: TEXT.auditEmpty });
-        return h(
+        return tableBox(h(
           'table',
           { style: grid },
           h(
@@ -721,7 +738,7 @@
               );
             }),
           ),
-        );
+        ));
       }
 
       /* ---------- 总览页 ---------- */
@@ -763,7 +780,7 @@
           ),
           keys.length === 0
             ? h(Empty, { title: TEXT.empty, hint: '当前页没有会话。' })
-            : h(
+            : tableBox(h(
                 'table',
                 { style: grid },
                 h(
@@ -814,7 +831,7 @@
                     ),
                   ),
                 ),
-              ),
+              )),
         );
       }
     }
