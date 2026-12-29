@@ -48,6 +48,25 @@ DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于
 
 **装完必须重启 DSH**——host 半（`index.js`）负责注册 HTTP 路由，不参与前端热更新。只刷新页面会出现"菜单在、点了没反应"的假象。
 
+### 插件页看不到它？
+
+0.1.1 及更早的包把 `cordis.patch.yml` 里的 `name` 写成了裸名 `dsh-trash`，而包名是 `@aitanser/dsh-trash`。bundle 装配时按 `name` 去 `import`，解析不到入口，那一行就不激活——插件页没有它，左栏也没有回收站图标，启动日志里是：
+
+```
+dsh: warning: 1 entry did not activate
+cleanup (dsh-trash): failed to import: ModuleNotFoundError: Cannot find package 'dsh-trash'
+```
+
+0.1.2 起 `name` 已改为 `@aitanser/dsh-trash`，从插件页重装即可。
+
+**不要用 `node_modules` 里的别名或 junction 去凑这个名字。** 同一个包一旦有了两条路径，DSH 的包元信息校验会把 `icon.svg` 判成"不在包目录内"，插件页报红：
+
+```
+...\@aitanser\dsh-trash\icon.svg: icon must remain inside its package directory
+```
+
+改包本身，别改解析环境。
+
 ## 使用
 
 **删除单个会话**：右键会话 → 「删除会话」→ 确认框里核对体积与时间 → 勾选「删除前备份到回收站」（默认已勾）→ 删除。删完侧栏那一行立刻消失，右下角出现一条提示——不需要刷新页面。
