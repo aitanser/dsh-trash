@@ -147,6 +147,7 @@ function Panel(props) {
       const sessions = (state && state.sessions) || [];
       const summary = (state && state.summary) || {};
       const health = (state && state.health) || null;
+      const backend = (state && state.backend) || null;
       const deferred = (state && state.deferred) || [];
       const deferredRun = (state && state.deferredRun) || null;
       const auditRows = (state && state.audit) || [];
@@ -285,6 +286,13 @@ function Panel(props) {
           value: lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree,
           tone: lock && lock.held ? 'warn' : undefined,
           hint: retention && retention.days ? TEXT.retentionOn.replace('{}', String(retention.days)) : TEXT.retentionOff,
+        }),
+        h(Stat, {
+          // 两条删除路径的行为不一样（连不连带子代理、清不清宿主登记），
+          // 所以这一格必须如实显示，不能让用户以为两种模式是一回事。
+          label: TEXT.overviewBackend,
+          value: backend && backend.kind === 'official' ? TEXT.overviewBackendOfficial : TEXT.overviewBackendLegacy,
+          hint: backend && backend.kind === 'official' ? TEXT.backendOfficialHint : TEXT.backendLegacyHint,
         }),
       );
 

@@ -40,6 +40,18 @@ const React = {
     if (flat.length) next.children = flat.length === 1 ? flat[0] : flat;
     return { type, props: next, children: flat };
   },
+  // 面板里的 Tabs 之类会用 cloneElement 给子节点补 props。
+  // 替身缺它时整块面板抛错，演练会报 7 条「React.cloneElement is not a function」——
+  // 那是替身的缺口，不是界面的缺陷（0.1.3 的产物也一直是这个结果），
+  // 所以这里补上，让这套自检重新有判别力。
+  cloneElement: (element, props, ...children) => {
+    if (!element || typeof element !== 'object') return element;
+    const merged = { ...(element.props || {}), ...(props || {}) };
+    const flat = children.flat(Infinity);
+    const nextChildren = flat.length > 0 ? flat : element.children || [];
+    if (nextChildren.length > 0) merged.children = nextChildren.length === 1 ? nextChildren[0] : nextChildren;
+    return { ...element, props: merged, children: nextChildren };
+  },
   useState: null,
   useEffect: () => {},
   useMemo: (fn) => fn(),

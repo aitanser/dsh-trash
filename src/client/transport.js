@@ -12,6 +12,22 @@
       return payload.settings || {};
     }
 
+    /**
+     * 当前宿主走哪条删除路径（官方 API / 内置删除）。
+     *
+     * 右键菜单靠它决定要不要出场：0.4.1-alpha.2 起官方菜单自带「删除」，
+     * 再挂一行就是双入口。取不到时按「没有官方入口」处理——
+     * 宁可多一行能用的，也不要在一台旧宿主上把入口藏没了。
+     */
+    async function getBackend() {
+      const response = await fetch('/cleanup/backend', { credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+      }
+      return payload.backend || null;
+    }
+
     /** 保存部分设置；返回服务端生效后的完整设置。 */
     async function saveSettings(patch) {
       return post('/cleanup/settings', patch || {});

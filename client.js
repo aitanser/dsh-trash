@@ -94,6 +94,11 @@ window.__ModuleLoader__.load({
       overviewLockHeld: '被占用',
       overviewHealthy: '正常',
       overviewBroken: '异常',
+      overviewBackend: '删除方式',
+      overviewBackendOfficial: '官方 API',
+      overviewBackendLegacy: '内置删除',
+      backendOfficialHint: '连带子代理、侧边对话与定时任务一起删，并清理宿主登记',
+      backendLegacyHint: '只删会话目录；宿主升级到 0.4.0-alpha.2 起会自动改用官方 API',
       overviewTrash: '回收站',
       overviewUsage: '统计当前页 token',
       overviewUsageDone: '重新统计 token（已统计 {} 个）',
@@ -663,6 +668,22 @@ window.__ModuleLoader__.load({
       return payload.settings || {};
     }
 
+    /**
+     * 当前宿主走哪条删除路径（官方 API / 内置删除）。
+     *
+     * 右键菜单靠它决定要不要出场：0.4.1-alpha.2 起官方菜单自带「删除」，
+     * 再挂一行就是双入口。取不到时按「没有官方入口」处理——
+     * 宁可多一行能用的，也不要在一台旧宿主上把入口藏没了。
+     */
+    async function getBackend() {
+      const response = await fetch('/cleanup/backend', { credentials: 'same-origin' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || `HTTP ${response.status}`);
+      }
+      return payload.backend || null;
+    }
+
     /** 保存部分设置；返回服务端生效后的完整设置。 */
     async function saveSettings(patch) {
       return post('/cleanup/settings', patch || {});
@@ -1126,6 +1147,7 @@ function Panel(props) {
       const sessions = (state && state.sessions) || [];
       const summary = (state && state.summary) || {};
       const health = (state && state.health) || null;
+      const backend = (state && state.backend) || null;
       const deferred = (state && state.deferred) || [];
       const deferredRun = (state && state.deferredRun) || null;
       const auditRows = (state && state.audit) || [];
@@ -1264,6 +1286,13 @@ function Panel(props) {
           value: lock && lock.held ? TEXT.overviewLockHeld : TEXT.overviewLockFree,
           tone: lock && lock.held ? 'warn' : undefined,
           hint: retention && retention.days ? TEXT.retentionOn.replace('{}', String(retention.days)) : TEXT.retentionOff,
+        }),
+        h(Stat, {
+          // 两条删除路径的行为不一样（连不连带子代理、清不清宿主登记），
+          // 所以这一格必须如实显示，不能让用户以为两种模式是一回事。
+          label: TEXT.overviewBackend,
+          value: backend && backend.kind === 'official' ? TEXT.overviewBackendOfficial : TEXT.overviewBackendLegacy,
+          hint: backend && backend.kind === 'official' ? TEXT.backendOfficialHint : TEXT.backendLegacyHint,
         }),
       );
 
@@ -1898,15 +1927,53 @@ function Panel(props) {
       return h('span', { style: { display: 'flex', color: active ? T.text : 'currentColor' } }, h(TrashIcon, { size }));
     }
     /**
+     * 官方后端的缓存。菜单每次右键都会重渲染，不该每次都打一次接口；
+     * 但也不能缓存「失败」——宿主升级后要能自己恢复。
+     */
+    let backendCache = null;
+    let backendRequest = null;
+    function loadBackend() {
+      if (backendCache) return Promise.resolve(backendCache);
+      if (backendRequest) return backendRequest;
+      backendRequest = getBackend()
+        .then((info) => {
+          backendCache = info;
+          return info;
+        })
+        .catch(() => null)
+        .finally(() => {
+          backendRequest = null;
+        });
+      return backendRequest;
+    }
+
+    /**
      * 会话右键菜单里的一行「删除会话」。
      *
      * 颜色与官方菜单行一致：默认跟随主文字色，hover 时变错误色并铺一层浅底。
-     * 这一行是整个插件唯一的入口，所以它必须看起来像菜单本身的一部分。
+     *
+     * 官方从 0.4.1-alpha.2 起自带「删除」菜单项，那时这一行必须让位，
+     * 否则同一个菜单里会并排出现两个删除入口——用户点哪个都会生效，
+     * 但两个确认框说的备份策略不一样，是最容易被当成 bug 的形态。
      */
     function MenuRow(props) {
       const { sessionId, displayTitle } = readTarget(props);
       const [hovered, hover] = useHover();
       const [open, setOpen] = React.useState(false);
+      const [officialUi, setOfficialUi] = React.useState(
+        backendCache ? backendCache.hasOfficialUi === true : false,
+      );
+      React.useEffect(() => {
+        if (backendCache) return undefined;
+        let alive = true;
+        loadBackend().then((info) => {
+          if (alive && info) setOfficialUi(info.hasOfficialUi === true);
+        });
+        return () => {
+          alive = false;
+        };
+      }, []);
+      if (officialUi) return null;
       if (!sessionId) return null;
       return h(
         React.Fragment,

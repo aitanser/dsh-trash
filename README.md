@@ -2,24 +2,26 @@
 
 > Delete DeepSeek Harness sessions properly — backup-first trash, batch cleanup, Markdown export.
 
-DSH 只能**归档**会话，没有任何东西把它们从磁盘上删掉，于是 `~/.dsh/sessions` 只增不减。这个插件给会话右键菜单补上真正的删除，并配一个回收站管理面板。
+DSH 从 `0.4.1` 起能删会话了，但**删掉就是真的没了**：官方删除不可撤销，也没有回收站。这个插件在删除发生的那一刻先备份一份，删完还能还原；批量清理、空会话筛选、导出、审计和体积统计也在这里。
 
 ## 为什么需要它
 
 | 官方做法 | 结果 |
 |---|---|
 | 归档会话 | 从列表里隐藏，**目录还在磁盘上** |
-| 清空本地文件 | 把所有会话一起清掉，没法只删一个 |
+| `0.4.1` 起的删除 | 连带子代理、侧边对话与定时任务一起清掉，**不可撤销、没有回收站** |
 
-时间一长，几百个测试会话、放弃的实验、点开又关掉的空白对话全堆在 `~/.dsh/sessions` 里。插件补的是中间那一档：**能挑着删，而且删之前先备份**。
+时间一长，几百个测试会话、放弃的实验、点开又关掉的空白对话全堆在 `~/.dsh/sessions` 里。插件补的是中间那一档：**能挑着删，而且删之前先备份——删错了还能捞回来**。
 
 ## 功能
 
 | 功能 | 说明 |
 |---|---|
-| **右键删除** | 右键任意会话 → 「删除会话」。删除前先备份，不做静默删除 |
+| **官方删除兼容** | 宿主提供 `workspaceRegistry.deleteSession`（`0.4.0-alpha.2` 起）就把删除交给它；没有就回退内置删除。面板「总览」的「删除方式」与 `GET /cleanup/backend` 都能看到当前走哪条 |
+| **右键删除** | 右键任意会话 → 「删除会话」。删除前先备份，不做静默删除。宿主已有官方删除入口（`0.4.1-alpha.2` 起）时**这一行自动让位**，避免两个删除入口并排 |
 | **自定义确认框** | 显示该会话的体积、文件数、最后活动时间，带两个勾选项 |
 | **回收站** | 每次删除先复制到 `~/.dsh/session-trash/<时间戳>/`，可在面板里还原或彻底删除 |
+| **连带备份** | 走官方后端时会连带删除子代理与侧边对话，所以备份也覆盖整个删除集合——不然还原回来的会话会缺子代理 |
 | **批量删除** | 面板里勾选多条一次删（单次上限 200） |
 | **删完即时消失** | 删除/还原成功后宿主推送 `api-session/removed` / `api-session/added`，侧栏当场更新，**不用刷新页面** |
 | **操作有回执** | 每次删除、还原、清空都弹一条提示，并记进审计 |
@@ -155,35 +157,76 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 
 | 限制 | 说明 |
 |---|---|
-| **依赖未公开的磁盘布局** | `~/.dsh/sessions` 与投影缓存都不是公开 API，DSH 升级可能改动。已加结构探测做防御，但仍应视为版本耦合 |
-| 活跃检测是启发式 | 60 秒内无写入就认为空闲。正在运行但恰好静默的会话仍可能被删——删不掉时会进延后队列，不会硬删 |
+| **内置删除依赖未公开的磁盘布局** | 只有 `0.4.0-alpha.1` 及更早的宿主会走到这里：`~/.dsh/sessions` 与投影缓存都不是公开 API，升级可能改动（已加结构探测做防御）。官方路径不碰这两处布局 |
+| 内置删除不会清宿主登记 | 那条路径不知道工作区成员表、归档集合与定时任务，删完那边会留悬空登记。官方路径会一起清 |
+| 活跃检测是启发式 | 内置路径用「60 秒内无写入」判断空闲；官方路径由宿主自己判定并返回 busy。删不掉时会进延后队列，不会硬删 |
 | 还原不恢复投影缓存 | 只把会话目录复制回去，标题等缓存由宿主在首次打开时重建 |
+| 还原不回原分组位置 | 文件回到原工作区目录，但宿主的成员表登记已随删除移除；还原后会话会被重新索引，分组可能落在「未分组」 |
 | Markdown 导出依赖 zstd | `session.v4.jsonl.zstd` 解压失败时只保留原始备份 |
 | 过期判断依赖目录名时间戳 | 系统时钟回拨会算错 |
 | 仅测试于 Windows | macOS / Linux 未验证 |
 
 ## 版本支持
 
+### 0.1.4 变了什么
+
+- **删除动作交给宿主**：有 `workspaceRegistry.deleteSession` 就用它（`0.4.0-alpha.2` 起），连带子代理、侧边对话、定时任务与宿主登记一起清；没有就回退内置删除。见下一节。
+- **备份也覆盖子代理**：官方删除会连带删掉整个删除集合，所以备份跟上整个集合——否则还原回来的会话会缺子代理。
+- **右键入口在官方有入口时让位**（`0.4.1-alpha.2` 起），不再出现两个「删除」。
+- **审计记下走了哪条路径**（`detail` 里的 `backend=`），用来判断内置路径什么时候可以退休。
+- 修 `GET /cleanup/version` 一直返回 500 的问题：它误用了 resource 路由的 `jsonResponse`。
+- 修 `render-check` 的 React 替身缺 `cloneElement` 导致的自检长期误报。
+- `engines.dsh` 上界从 `<0.5.0` 收紧到 `<0.5.0-0`：宿主对预发布是宽松匹配，原来的写法会放行 `0.5.0-alpha.1`。
+
 在 **DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1`** 上开发和实测。
 
-`package.json` 里的 `engines.dsh` 范围是 `>=0.2.3-0 <0.5.0`。
+`package.json` 里的 `engines.dsh` 范围是 `>=0.2.3-0 <0.5.0-0`。
 
-**下限 `0.2.3` 的依据**——本插件的依赖都在这一版齐备：
+**下限 `0.2.3` 的依据**——本插件的**内置删除路径**依赖都在这一版齐备：
 
 | 依赖 | 具备时间 | 怎么确认的 |
 |---|---|---|
 | 会话菜单 slot `sidebar.workspaces.session.menu.item` | **`0.2.0-rc.1` 起** | 逐版本 grep `dsh-client-ui-workspace` 的 `client.js`：`0.0.1-rc.1` / `0.1.0-rc.2` / `0.1.0-rc.7` 全都没有，`0.2.0-rc.1` 起有 |
 | `session.*.jsonl.zstd` 持久化 | **`0.2.0-rc.1` 起** | grep `dsh-session-persistence-jsonl`：`0.2.0-rc.1` 起代码里就有 `zstd` 与 `jsonl` |
+| `Workspace.attachSession / insertSessionBefore / detachSession` | **`0.2.0-rc.1` 起** | 逐版本 grep `dsh-workspace` 的 `lib/types/types.d.ts`，还原靠它 |
 | `ctx.webServer.register()` | DSH 核心服务 | 同期已有 |
-| 路由准入 `auth: 'required'` | **`0.2.3-alpha.1` 起** | 本插件六条路由全部声明该字段；该字段之前不存在，装到更早版本等于端点无认证前置 |
+| 路由准入 `auth: 'required'` | **`0.2.3-alpha.1` 起** | 本插件路由全部声明该字段；该字段之前不存在，装到更早版本等于端点无认证前置 |
 
-**实测范围与声明范围不同**：在 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1` 上真跑过。
+## 删除方式：官方 API 优先，内置删除兜底
 
-`engines.dsh` 下限是 `>=0.2.3-0`，所以 `0.2.3` 起可以装，但**那段没有实测**——依赖齐备不等于验证过，出问题请开 issue 并附 `~/.dsh/dsh-trash/dsh-trash.log`。`0.2.0` ~ `0.2.2` 会被 `engines` 直接挡住，装不上，不必试。下限写成 `-0` 而不是裸 `>=0.2.3`，是因为后者会把 `0.2.3` 的预发布全部排除。
+删除不再只有一条路。插件在运行时探测宿主，**同一份代码服务整个版本区间**：
 
-`0.4.0-rc.1` 上的验证含磁盘布局探测 6/6 通过、会话目录结构未变、投影检查点仍在原位、e2e 15/15。
+| 宿主版本 | 走哪条 | 备份时机 | 右键入口 |
+|---|---|---|---|
+| `0.4.1-alpha.2` 及以后 | 官方 `deleteSession` | **锁内**（`precondition`，此时会话已停、写锁已拿到） | 让位官方，不再自己出 |
+| `0.4.0-alpha.2` ~ `0.4.1-alpha.1` | 官方 `deleteSession` | 删前（那时还没有 precondition 钩子） | 自己出 |
+| `0.2.3` ~ `0.4.0-alpha.1` | 内置删除（直接动 `~/.dsh/sessions`） | 删前 | 自己出 |
 
-**上限 `<0.5.0` 是刻意的**：不是嫌兼容麻烦，是给自己一个重新审查的触发点。DSH 大改磁盘布局时，**装不上比装上了删错东西安全**。
+版本依据是逐版本下载 `@deepseek-ai/dsh-workspace` 与 `@deepseek-ai/dsh-session-persistence` 核对出来的，不是推测：
+
+| 能力 | 首个版本 |
+|---|---|
+| persistence `reserveDeletion` + `capabilities().delete` | `0.4.0-alpha.1` |
+| `WorkspaceRegistry.deleteSession(id)` | **`0.4.0-alpha.2`**（`0.4.0-alpha.1` 没有） |
+| `DeleteSessionOptions.precondition` / `canDeleteSessions` | `0.4.1-alpha.2` |
+| 官方右键删除入口（`DeleteSession.tsx`） | `0.4.1-alpha.2` |
+
+两条路径的**行为差异**（面板「总览」也会显示当前是哪条）：
+
+| | 官方 API | 内置删除 |
+|---|---|---|
+| 子代理 / 侧边对话 | 连带删 | 只删目标 |
+| 指向该会话的定时任务 | 连带清 | 不动 |
+| 宿主的工作区成员表、归档与置顶集合 | 连带清 | 不动（会留悬空登记） |
+| 依赖未公开磁盘布局 | 否 | 是（已有结构探测兜底） |
+
+官方 API 不可用（`sessionPersistence` 不支持删除）时会**自动回退**内置删除，不把一个能做的事变成报错。
+
+**实测范围与声明范围不同**：`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1` 上真跑过；`0.1.4` 的两条路径都在隔离 `DSH_HOME` 下各有断言（见「自检」），真机只在作者本机的 `0.4.0-rc.2` 上跑过官方路径。
+
+`0.2.3` 起可以装，但那一段没有实测——依赖齐备不等于验证过，出问题请开 issue 并附 `~/.dsh/dsh-trash/dsh-trash.log`。`0.2.0` ~ `0.2.2` 会被 `engines` 直接挡住，装不上，不必试。下限写成 `-0` 而不是裸 `>=0.2.3`，是因为后者会把 `0.2.3` 的预发布全部排除。
+
+**上限 `<0.5.0-0` 是刻意的**：不是嫌兼容麻烦，是给自己一个重新审查的触发点。DSH 大改磁盘布局时，**装不上比装上了删错东西安全**。写成 `-0` 而不是裸 `<0.5.0`，是因为宿主对预发布是宽松匹配，裸 `<0.5.0` 会把 `0.5.0-alpha.1` 放进来——那就失去这道闸门的意义了。
 
 ## 开发
 
@@ -208,18 +251,21 @@ dsh-trash/
 
 ## 自检
 
-改完先跑这三样，都在仓库里，不需要浏览器：
+改完先跑这四样，都在仓库里，不需要浏览器：
 
 ```powershell
 node build.mjs                              # 改完 src/client/*.js 后重新拼装
 node build.mjs --check                      # 产物是否与源码同步
-node tests\e2e.mjs     index.js             # 隔离 DSH_HOME 下 15 项断言：删除 / 审计 / 还原 / 设置往返
-node tests\render-check.mjs client.js       # 最小 React 替身渲染：左栏图标 + 中央页 + 设置块 + 5 页签
+node tests\e2e.mjs          index.js        # 内置删除路径：15 项断言（删除 / 审计 / 还原 / 设置往返）
+node tests\e2e-official.mjs index.js        # 官方删除路径：10 项断言（precondition 备份 / 连带子代理 / busy / 回退）
+node tests\render-check.mjs client.js       # 最小 React 替身渲染：左栏图标 + 中央页 + 设置块 + 5 页签 + 菜单项
 ```
 
-两个测试都带「防空转」：渲染替身会把错误边界展开，`Panel` 若抛错必然被点名（试过故意破坏，能抓到 8 处）。
+**两条删除路径必须各跑一次。** 假 ctx 里有没有 `workspaceRegistry` 决定走哪条：`e2e.mjs` 没有它（内置），`e2e-official.mjs` 有一个假的（官方）。只跑一条等于让另一条成为从未执行的分支——而它偏偏是最危险的那条。
 
-`tests/e2e.mjs` 会造一个临时 `DSH_HOME`（不碰真实 `~/.dsh`），因此可以放心反复跑。
+三个测试都带「防空转」：渲染替身会把错误边界展开，`Panel` 若抛错必然被点名（试过故意破坏，能抓到 8 处）。`render-check` 的 React 替身原先缺 `cloneElement`，面板里的 `Tabs` 一用它就整块抛错，于是从 0.1.3 起这个自检一直是红的——0.1.4 补上了替身，它才重新有判别力。
+
+`tests/e2e.mjs` 与 `tests/e2e-official.mjs` 都会造临时 `DSH_HOME`（不碰真实 `~/.dsh`），因此可以放心反复跑。
 
 ## 许可
 
@@ -233,6 +279,8 @@ Apache-2.0 —— 见 [LICENSE](./LICENSE)。
 
 ## English summary
 
-DSH can archive a session but cannot delete one, so `~/.dsh/sessions` grows forever. This plugin adds real deletion to the session context menu: every removal is copied to `~/.dsh/session-trash` first, batch cleanup and Markdown export are available from a management panel, and the on-disk layout is probed before any destructive operation.
+DSH 0.4.1 can delete a session — permanently, with no trash. This plugin backs the session up at the moment the deletion happens and keeps a recoverable copy in `~/.dsh/session-trash`, plus batch cleanup, empty-session selection, Markdown export, an audit trail and size stats.
 
-Requires a DSH restart after installation (the host half registers HTTP routes). Tested on Windows only. Licensed under Apache-2.0. No warranty: session deletion is irreversible — keep the backup option on.
+Deletion has two backends, chosen at runtime: the Host's `workspaceRegistry.deleteSession` where it exists (DSH 0.4.0-alpha.2+, which also removes subagents, side conversations and scheduled tasks), and a built-in directory removal otherwise. On 0.4.1-alpha.2+ the backup runs inside `deleteSession`'s `precondition`, while the Session's write lock is held, and the plugin's own context-menu entry steps aside for the built-in one.
+
+Requires a DSH restart after installation (the host half registers HTTP routes). Tested on Windows only. Licensed under Apache-2.0. No warranty: session deletion is irreversible on the Host side — keep the backup option on.

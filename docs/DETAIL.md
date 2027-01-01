@@ -42,6 +42,22 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 ## 删除流程（每步失败即中止）
 
+删除有两条后端，运行时探测：宿主提供 `workspaceRegistry.deleteSession`（DSH `0.4.0-alpha.2` 起）就交给它，否则用内置删除。
+
+**官方后端**（`0.4.1-alpha.2` 起还能在锁内备份）：
+
+```
+1. 枚举删除集合（根会话 + 子代理 + 侧边对话，官方会连带删）
+2. 复制整个集合到 ~/.dsh/session-trash/<时间戳>/<工作区>/<目录名>/
+3. 校验备份字节数与源一致
+4. 调 workspaceRegistry.deleteSession(id, { precondition: → 备份步骤在这里执行 })
+5. 官方：停工作 → 等释放 → 拿写锁 → 子孙先删 → 清 header 索引/成员表/归档/置顶 → 发 workspace/session-deleted
+6. 补删投影缓存（幂等，文件不在就跳过）
+7. 记审计（含备份 sha256 前 16 位与 backend=official）
+```
+
+**内置后端**（`0.4.0-alpha.1` 及更早）：
+
 ```
 1. 定位会话目录（兼容 <uuid> 与 session-<uuid> 两种命名）
 2. 递归复制到 ~/.dsh/session-trash/<时间戳>/<工作区>/<目录名>/
@@ -49,17 +65,20 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 4. 可选：把会话日志解压成 Markdown 一起存进备份
 5. 删除会话目录
 6. 删除投影检查点 ~/.dsh/storages/session_projcache/sessions/session-<id>.json
-7. 记审计（含备份内容的 sha256 前 16 位）
+7. 记审计（含备份内容的 sha256 前 16 位，backend=legacy）
 8. 推一条 api-session/removed，让侧栏当场把这一行去掉
 ```
 
+官方后端不发第 8 步：宿主在 `workspace/session-deleted` 时自己已经推过 `api-session/removed`，再发一次是同一条事件重复投递。
+
 ## 删完为什么不用刷新
 
-侧栏列表由浏览器端 store 持有，只在启动或 WebSocket 重连时整表重拉，之后靠 `api-session/*` 事件增量维护。删目录不会自己产生事件，所以插件删完自己发：
+侧栏列表由浏览器端 store 持有，只在启动或 WebSocket 重连时整表重拉，之后靠 `api-session/*` 事件增量维护。删目录不会自己产生事件，所以内置后端删完自己发：
 
 | 时机 | 事件 | 载荷 |
 |---|---|---|
-| 删除成功 | `api-session/removed` | `session-<id>`（**必须带前缀**，界面侧的 SessionId 形态如此） |
+| 删除成功（内置后端） | `api-session/removed` | `session-<id>`（**必须带前缀**，界面侧的 SessionId 形态如此） |
+| 删除成功（官方后端） | 宿主自己发 `api-session/removed` | 插件不再重复发 |
 | 还原成功 | `api-session/added` | `{ sessionId, updatedAt, running:false, blank:false, agentAvailable:false, cwd }` |
 
 两个事件都在 `@deepseek-ai/dsh-api-remotes` 的转发白名单里，转发器对事件名做全局监听，因此插件 emit 同样会被送到前端。
@@ -68,7 +87,8 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 | 方法 | 路径 | 作用 |
 |---|---|---|
-| GET | `/cleanup/state` | 会话（分页）+ 回收站 + 待删队列 + 审计 + 汇总 |
+| GET | `/cleanup/state` | 会话（分页）+ 回收站 + 待删队列 + 审计 + 汇总 + 当前删除后端 |
+| GET | `/cleanup/backend` | 当前走哪条删除路径（官方 API / 内置），界面据此决定要不要自己出右键入口 |
 | POST | `/cleanup/session/info` | 单个会话的体积/时间/文件数 + 演练状态 |
 | POST | `/cleanup/session/delete` | 删单个（`{id, backup, export}`） |
 | POST | `/cleanup/session/export` | 导出 Markdown 文本 |
@@ -97,8 +117,10 @@ DSH 只能归档，会话目录会一直留在 `~/.dsh/sessions/` 下只增不�
 
 ## 已知限制
 
-- 活跃检测是**启发式**的：60 秒内有写入就拒绝删除。宿主未暴露活跃会话列表，无法精确判断，正在运行但恰好静默的会话仍可能被删——删不掉时排进待删队列，不会硬删
+- 删除有两条后端：宿主有 `workspaceRegistry.deleteSession`（`0.4.0-alpha.2` 起）就交给它，连带子代理、侧边对话、定时任务与宿主登记一起清；否则走内置删除，只动会话目录、不清宿主登记，且依赖未公开的磁盘布局
+- 内置删除的活跃检测是**启发式**的：60 秒内有写入就拒绝删除。官方后端由宿主自己判定并返回 busy——两种情况下删不掉都会排进待删队列，不会硬删
 - 还原只复制会话目录，不恢复投影缓存；标题由宿主在首次打开时重建
+- 还原不回原分组位置：宿主的成员表登记已随删除移除，重新索引后可能落在「未分组」
 - 自动过期按备份目录名的时间戳判定，系统时钟被回拨时会算错
 - Markdown 导出依赖 `session.v4.jsonl.zstd` 可解压；解压失败时只保留原始备份
 

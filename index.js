@@ -1,12 +1,18 @@
 /**
  * dsh-trash — Host half.
  *
- * Session deletion for DSH, which only archives. Everything destructive is
- * guarded: the session directory is copied into `~/.dsh/session-trash` first,
- * and the projection checkpoint is removed only after the copy succeeds.
+ * Session deletion for DSH. There are two backends, chosen at runtime:
+ *   - `official`: the Host's `workspaceRegistry.deleteSession` (DSH 0.4.0-alpha.2+),
+ *     which stops the Session, takes its write lock and removes subagents,
+ *     side conversations and scheduled tasks with it.
+ *   - `legacy`: the built-in directory removal (≤ 0.4.0-alpha.1), which only
+ *     knows the on-disk layout.
+ * Either way the Session is copied into `~/.dsh/session-trash` first.
+ * See lib/backend.js for the version table behind that split.
  *
  * Routes (all owner-only through `auth: 'required'`):
- *   GET  /cleanup/state              sessions + trash + summary
+ *   GET  /cleanup/state              sessions + trash + summary + backend
+ *   GET  /cleanup/backend            which delete backend this host uses
  *   POST /cleanup/session/delete     one session (backup + optional export)
  *   POST /cleanup/session/export     markdown rendering of one session
  *   POST /cleanup/batch              many sessions, same guards
@@ -25,7 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { homePath, logFile, note } from './lib/log.js';
-import { readJsonBody, send, jsonResponse } from './lib/http.js';
+import { readJsonBody, send } from './lib/http.js';
 import { candidates, dataDir, statePath, sessionsRoot, trashRoot, projCacheFile, workspaceKeys, STATE_FILE_NAME } from './lib/paths.js';
 import { readState, writeState } from './lib/state.js';
 import { probeLayout, JOURNAL } from './lib/probe.js';
@@ -41,6 +47,7 @@ import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js
 import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
 import { sessionUsage } from './lib/usage.js';
 import { announceRemoved, announceAdded, bareSessionId } from './lib/announce.js';
+import { resolveBackend, describeBackend } from './lib/backend.js';
 import { identity } from './lib/version.js';
 
 export const name = 'dsh-trash';
@@ -72,10 +79,21 @@ export function apply(ctx, config = {}) {
   loadSettings();
 
   /**
+   * 当前应当使用的删除后端。每次操作现取，不缓存：
+   * 服务随插件激活/停用变化，缓存一次会把「宿主升级后仍是旧判定」带到重启之前。
+   */
+  const currentBackend = () => resolveBackend(ctx);
+
+  /**
    * 删完一个会话后必须通知界面，否则侧栏会一直显示这一行，
    * 只能靠刷新整页或重启 DSH 才消失。见 lib/announce.js 的说明。
+   *
+   * 走官方后端时不发：宿主在 `workspace/session-deleted` 时已经推过
+   * `api-session/removed`，再发一次是同一条事件重复投递。
+   * 还原后的 `api-session/added` 仍由插件发——官方没有「新增」这条路径。
    */
-  const announceDeletions = (ids) => {
+  const announceDeletions = (ids, backendKind) => {
+    if (backendKind === 'official') return;
     for (const id of ids || []) announceRemoved(ctx, id);
   };
 
@@ -88,8 +106,8 @@ export function apply(ctx, config = {}) {
         note(`启动清理失败：${(cause && cause.message) || cause}`);
       }
       // 启动后也重试一轮延后队列：上次退出时排队的会话现在可能空闲了。
-      processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete }))
-        .then((run) => announceDeletions(run && run.succeededIds))
+      processDeferred(async (id) => deleteOne(id, { backend: currentBackend(), backup: backupBeforeDelete }))
+        .then((run) => announceDeletions(run && run.succeededIds, currentBackend().kind))
         .catch((cause) => {
           note(`启动时延后队列处理失败：${(cause && cause.message) || cause}`);
         });
@@ -111,7 +129,19 @@ export function apply(ctx, config = {}) {
           const offline = flag === '1' || flag === 'true';
           const result = await identity({ offline });
           note(`VERSION ${result.version ?? '?'} ${result.status}`);
-          return jsonResponse(response, 200, { ok: true, ...result });
+          return send(response, 200, { ok: true, ...result });
+        },
+      },
+      {
+        // 当前宿主走哪条删除路径。界面用它决定「要不要自己出右键删除入口」：
+        // 0.4.1-alpha.2 起官方菜单已有「删除」，再挂一个就是双入口。
+        path: '/cleanup/backend',
+        method: 'GET',
+        label: 'cleanup backend',
+        handler: async (request, response) => {
+          const backend = currentBackend();
+          note(`BACKEND ${backend.kind}${backend.precondition ? '+precondition' : ''}`);
+          return send(response, 200, { ok: true, backend: describeBackend(backend) });
         },
       },
       {
@@ -142,9 +172,10 @@ export function apply(ctx, config = {}) {
           // 打开面板时顺手重试延后队列：宿主没有可靠的后台定时器，
           // 操作驱动是唯一不会因为休眠而停摆的时机。
           let deferredRun = { tried: 0, succeeded: 0, succeededIds: [], remained: 0, failed: [] };
+          const backend = currentBackend();
           try {
-            deferredRun = await processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete }));
-            announceDeletions(deferredRun.succeededIds);
+            deferredRun = await processDeferred(async (id) => deleteOne(id, { backend, backup: backupBeforeDelete }));
+            announceDeletions(deferredRun.succeededIds, backend.kind);
           } catch (cause) {
             note(`延后队列处理失败：${(cause && cause.message) || cause}`);
           }
@@ -152,6 +183,7 @@ export function apply(ctx, config = {}) {
           send(response, 200, {
             ok: true,
             health,
+            backend: describeBackend(backend),
             sessions,
             trash,
             deferred: listDeferred(),
@@ -182,7 +214,11 @@ export function apply(ctx, config = {}) {
         label: 'cleanup settings',
         handler: async (request, response) => {
           if (request.method !== 'POST') {
-            return send(response, 200, { ok: true, settings: currentSettings() });
+            return send(response, 200, {
+              ok: true,
+              settings: currentSettings(),
+              backend: describeBackend(currentBackend()),
+            });
           }
           const body = request.body && typeof request.body === 'object' ? request.body : {};
           const store = { ...(readState().settings || {}) };
@@ -267,10 +303,15 @@ export function apply(ctx, config = {}) {
           if (!SESSION_ID.test(id)) return send(response, 400, { ok: false, error: '会话标识不合法' });
 
           let result;
+          const backend = currentBackend();
           try {
             result = await withLock('delete-session', async () => {
               const before = summarise(id);
-              const outcome = deleteOne(id, { backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false, export: body.export === true });
+              const outcome = await deleteOne(id, {
+                backend,
+                backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false,
+                export: body.export === true,
+              });
               // 审计在锁内写，保证「备份 → 删除 → 记录」是一个不可分割的顺序。
               audit({
                 action: 'delete',
@@ -281,6 +322,8 @@ export function apply(ctx, config = {}) {
                 backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
                 result: outcome.ok ? 'ok' : 'failed',
                 error: outcome.ok ? '' : outcome.error,
+                // 记下用的是哪条路径：将来决定「能不能退休内置删除」要靠这份数据。
+                detail: `backend=${outcome.backend || backend.kind}`,
               });
               return outcome;
             });
@@ -289,12 +332,11 @@ export function apply(ctx, config = {}) {
             return send(response, 409, { ok: false, error: message });
           }
 
-          // 关键一步：删成功后通知界面把这一行去掉。不发这条，
-          // 侧栏会继续显示一个已经不存在的会话，直到整页刷新。
-          if (result.ok) announceRemoved(ctx, id);
+          // 关键一步：删成功后通知界面把这一行去掉（官方后端自己会发，不再重发）。
+          if (result.ok) announceDeletions([id], result.backend || backend.kind);
 
           // 活跃会话被拒时进队列：用户不用自己盯着，之后每次操作会顺手重试。
-          if (!result.ok && /仍|正在运行/.test(String(result.error || ''))) {
+          if (!result.ok && (result.busy === true || /仍|正在运行|占用/.test(String(result.error || '')))) {
             const info = summarise(id);
             enqueueDeferred({ id, title: info.title, reason: result.error });
             return send(response, 202, {
@@ -333,12 +375,20 @@ export function apply(ctx, config = {}) {
           const targets = ids.filter((id) => !keep.has(id)).slice(0, 200);
           if (targets.length === 0) return send(response, 400, { ok: false, error: '没有可删除的会话' });
           const stamp = stampName();
+          const backend = currentBackend();
           let results;
           try {
             results = await withLock('batch-delete', async () => {
-              const out = targets.map((id) => {
+              const out = [];
+              // 逐条删：官方删除要拿写锁并停会话，并发调用没有收益，反而更难读日志。
+              for (const id of targets) {
                 const before = summarise(id);
-                const outcome = deleteOne(id, { stamp, backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false, export: body.export === true });
+                const outcome = await deleteOne(id, {
+                  backend,
+                  stamp,
+                  backup: body.backup === undefined ? backupBeforeDelete : body.backup !== false,
+                  export: body.export === true,
+                });
                 audit({
                   action: 'batch-delete',
                   sessionId: bareSessionId(id),
@@ -348,15 +398,16 @@ export function apply(ctx, config = {}) {
                   backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
                   result: outcome.ok ? 'ok' : 'failed',
                   error: outcome.ok ? '' : outcome.error,
+                  detail: `backend=${outcome.backend || backend.kind}`,
                 });
-                return outcome;
-              });
+                out.push(outcome);
+              }
               return out;
             });
           } catch (cause) {
             return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
           }
-          announceDeletions(results.filter((r) => r.ok).map((r) => r.id));
+          announceDeletions(results.filter((r) => r.ok).map((r) => r.id), backend.kind);
           return send(response, 200, {
             ok: true,
             stamp,
@@ -430,15 +481,16 @@ export function apply(ctx, config = {}) {
         label: 'cleanup run deferred',
         handler: async (request, response) => {
           let run;
+          const backend = currentBackend();
           try {
             run = await withLock('deferred-run', async () =>
-              processDeferred(async (id) => deleteOne(id, { backup: backupBeforeDelete })),
+              processDeferred(async (id) => deleteOne(id, { backend, backup: backupBeforeDelete })),
             );
           } catch (cause) {
             return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
           }
-          announceDeletions(run.succeededIds);
-          return send(response, 200, { ok: true, ...run, deferred: listDeferred() });
+          announceDeletions(run.succeededIds, backend.kind);
+          return send(response, 200, { ok: true, ...run, backend: describeBackend(backend), deferred: listDeferred() });
         },
       },
       {
@@ -493,9 +545,13 @@ export function apply(ctx, config = {}) {
           const key = typeof body.key === 'string' ? body.key : '';
           if (!key) return send(response, 400, { ok: false, error: '缺少工作区 key' });
           const dryRun = body.force !== true;
+          const backend = currentBackend();
           try {
             const result = await withLock(`workspace:${key}`, async () =>
-              clearWorkspace(key, { deleteOne, dryRun }),
+              clearWorkspace(key, {
+                deleteOne: (id, opts) => deleteOne(id, { ...opts, backend }),
+                dryRun,
+              }),
             );
             if (!dryRun) {
               audit({
@@ -503,9 +559,9 @@ export function apply(ctx, config = {}) {
                 sessionId: key,
                 title: key,
                 result: result.failed.length === 0 ? 'ok' : 'failed',
-                detail: `共 ${result.total}，删除 ${result.deleted}，失败 ${result.failed.length}`,
+                detail: `共 ${result.total}，删除 ${result.deleted}，失败 ${result.failed.length}，backend=${backend.kind}`,
               });
-              announceDeletions(result.deletedIds);
+              announceDeletions(result.deletedIds, backend.kind);
             }
             return send(response, 200, { ok: true, ...result });
           } catch (cause) {

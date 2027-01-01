@@ -2,6 +2,6 @@ url: https://github.com/aitanser/dsh-trash
 name: aitanser/dsh-trash
 category: session
 description:
-  en: 'Delete individual DSH sessions with a recoverable trash. Every write is preceded by a disk-layout probe; a session with recent writes is queued instead of refused; each deletion is audited with a backup fingerprint.'
-  zh: '给 DSH 补上「删单个会话」。任何写操作前先探测磁盘布局，布局不符就只读；活跃会话转排队而不是直接报错；每次删除写审计，含备份内容的 sha256 指纹。'
+  en: 'DSH 0.4.1 can delete sessions — permanently. This plugin keeps a recoverable copy in ~/.dsh/session-trash instead, delegating the delete to the Host API where it exists (subagents and scheduled tasks included) and falling back to its own removal on older hosts.'
+  zh: '官方 0.4.1 起能删会话，但删了就真没了。本插件在删除发生的那一刻先备份到回收站，删错可还原；宿主有删除 API 就交给它（连带子代理、侧边对话与定时任务），没有则回退内置删除。'
 icon: https://raw.githubusercontent.com/aitanser/dsh-trash/main/assets/icon.png
