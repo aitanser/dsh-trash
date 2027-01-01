@@ -135,6 +135,15 @@
         { id: 0, label: TEXT.settingsForever },
       ];
 
+      // 三选一：自动 / 只走官方 / 只走内置。
+      // 「只走官方」在宿主没有该接口时会被宿主端拒绝删除并说明原因——不偷偷回退，
+      // 因为用户选的就是「不要用插件自己那套」。
+      const backendOptions = [
+        { id: 'auto', label: TEXT.settingsBackendAuto },
+        { id: 'official', label: TEXT.settingsBackendOfficial },
+        { id: 'legacy', label: TEXT.settingsBackendLegacy },
+      ];
+
       return h(
         'div',
         { style: { width: '100%' } },
@@ -156,6 +165,15 @@
             items: dayOptions,
             value: settings.retentionDays,
             onChange: (id) => save({ retentionDays: id }),
+          }),
+        ),
+        h(
+          SettingRow,
+          { title: TEXT.settingsBackend, hint: TEXT.settingsBackendHint },
+          h(Tabs, {
+            items: backendOptions,
+            value: settings.deleteBackend || 'auto',
+            onChange: (id) => save({ deleteBackend: id }),
           }),
         ),
       );

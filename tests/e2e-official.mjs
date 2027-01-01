@@ -215,6 +215,24 @@ check('GET /cleanup/backend 报告官方后端与官方 UI', () => {
   assert.equal(backendInfo.payload.backend.officialSince, '0.4.0-alpha.2');
 });
 
+// 6) 开关：宿主有官方接口时也能被用户按住只用内置（排障 / 对照用）
+const forcedSaved = await call('/cleanup/settings', { deleteBackend: 'legacy' });
+check('配置 deleteBackend=legacy 会被接受', () => {
+  assert.equal(forcedSaved.status, 200, JSON.stringify(forcedSaved.payload));
+  assert.equal(forcedSaved.payload.settings.deleteBackend, 'legacy');
+});
+const forced = await call('/cleanup/backend', {}, 'GET');
+check('强制内置时后端切到 legacy，且不报官方入口', () => {
+  assert.equal(forced.payload.backend.kind, 'legacy');
+  assert.equal(forced.payload.backend.mode, 'legacy');
+  assert.equal(forced.payload.backend.hasOfficialUi, true, '宿主仍具备官方 UI，只是没在用');
+});
+// 非法值一律回到 auto，不让配置写错把删除弄失效
+const bogus = await call('/cleanup/settings', { deleteBackend: 'nonsense' });
+check('非法 deleteBackend 回落 auto', () => {
+  assert.equal(bogus.payload.settings.deleteBackend, 'auto');
+});
+
 fs.rmSync(root, { recursive: true, force: true });
 
 let failed = 0;

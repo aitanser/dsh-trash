@@ -117,7 +117,8 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
   name: dsh-trash
   config:
     trashRetentionDays: 30   # 0 = 永久保留，负数按 0 处理
-    trashAutoPurge: true     # false 只关自动清理，手动清空仍可用
+    trashAutoPurge: true
+    deleteBackend: auto      # auto | official | legacy，见「删除方式」一节     # false 只关自动清理，手动清空仍可用
     backupBeforeDelete: true # false = 删除即彻底删除
 ```
 
@@ -158,8 +159,8 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 | 限制 | 说明 |
 |---|---|
 | **内置删除依赖未公开的磁盘布局** | 只有 `0.4.0-alpha.1` 及更早的宿主会走到这里：`~/.dsh/sessions` 与投影缓存都不是公开 API，升级可能改动（已加结构探测做防御）。官方路径不碰这两处布局 |
-| 内置删除不会清宿主登记 | 那条路径不知道工作区成员表、归档集合与定时任务，删完那边会留悬空登记。官方路径会一起清 |
-| 活跃检测是启发式 | 内置路径用「60 秒内无写入」判断空闲；官方路径由宿主自己判定并返回 busy。删不掉时会进延后队列，不会硬删 |
+| 内置删除清不掉定时任务 | 旧宿主没有 `workspace/session-deleted` 事件，指向该会话的定时任务会留下（打开时找不到会话）。这一格补不了，其余四项（连带子代理、成员表、归档集、置顶集）0.1.4 已补齐 |
+| 活跃检测是启发式 | 内置路径在**宿主没有 `reserveDeletion`** 时用「60 秒内无写入」判断空闲；有 reservation 时用的是真写锁。官方路径由宿主自己判定并返回 busy。删不掉时会进延后队列，不会硬删 |
 | 还原不恢复投影缓存 | 只把会话目录复制回去，标题等缓存由宿主在首次打开时重建 |
 | 还原不回原分组位置 | 文件回到原工作区目录，但宿主的成员表登记已随删除移除；还原后会话会被重新索引，分组可能落在「未分组」 |
 | Markdown 导出依赖 zstd | `session.v4.jsonl.zstd` 解压失败时只保留原始备份 |
@@ -211,16 +212,27 @@ ctx.emit('api-session/added', { sessionId, updatedAt, cwd, running: false, blank
 | `DeleteSessionOptions.precondition` / `canDeleteSessions` | `0.4.1-alpha.2` |
 | 官方右键删除入口（`DeleteSession.tsx`） | `0.4.1-alpha.2` |
 
-两条路径的**行为差异**（面板「总览」也会显示当前是哪条）：
+两条路径的**行为差异**（面板「总览」也会显示当前是哪条）。内置删除在 0.1.4 里补齐了官方那套动作，所以差距只剩定时任务一格：
 
-| | 官方 API | 内置删除 |
+| | 官方 API | 内置删除（0.1.4 补强后） |
 |---|---|---|
-| 子代理 / 侧边对话 | 连带删 | 只删目标 |
-| 指向该会话的定时任务 | 连带清 | 不动 |
-| 宿主的工作区成员表、归档与置顶集合 | 连带清 | 不动（会留悬空登记） |
+| 先停会话（`workspace/session-stop`） | 官方内部做 | ✅ 自己派发，等监听器完成（3 秒上限） |
+| 写锁 | 官方内部 reservation | ✅ 有 `sessionPersistence.reserveDeletion` 就用它；没有才退回「60 秒无写入」启发式 |
+| 子代理 / 侧边对话 | 连带删 | ✅ 枚举 `parentSession` 血缘后一起删 |
+| 宿主的工作区成员表 | 连带清 | ✅ `Workspace.detachSession` |
+| 归档 / 置顶集合 | 连带清 | ✅ `unarchiveSession` / `unpinSession` |
+| 指向该会话的定时任务 | 连带清（`workspace/session-deleted`） | ❌ 旧宿主没有这个事件，补不了 |
 | 依赖未公开磁盘布局 | 否 | 是（已有结构探测兜底） |
 
 官方 API 不可用（`sessionPersistence` 不支持删除）时会**自动回退**内置删除，不把一个能做的事变成报错。
+
+**开关**：`deleteBackend` 三选一（设置页 → 数据管理 → 「删除方式」，或 `cordis.patch.yml`）：
+
+| 值 | 行为 |
+|---|---|
+| `auto`（默认） | 宿主有官方 API 就用官方，没有就用内置 |
+| `official` | 强制官方。宿主没有该 API 时**拒绝删除并说明原因**，不偷偷回退 |
+| `legacy` | 强制内置（排障 / 对照用；宿主有官方接口时也能用） |
 
 **实测范围与声明范围不同**：`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-rc.1` 上真跑过；`0.1.4` 的两条路径都在隔离 `DSH_HOME` 下各有断言（见「自检」），真机只在作者本机的 `0.4.0-rc.2` 上跑过官方路径。
 
@@ -256,12 +268,12 @@ dsh-trash/
 ```powershell
 node build.mjs                              # 改完 src/client/*.js 后重新拼装
 node build.mjs --check                      # 产物是否与源码同步
-node tests\e2e.mjs          index.js        # 内置删除路径：15 项断言（删除 / 审计 / 还原 / 设置往返）
-node tests\e2e-official.mjs index.js        # 官方删除路径：10 项断言（precondition 备份 / 连带子代理 / busy / 回退）
+node tests\e2e.mjs          index.js        # 内置删除路径：24 项断言（补强清理链 / 开关 / 还原 / 设置往返）
+node tests\e2e-official.mjs index.js        # 官方删除路径：13 项断言（precondition 备份 / 连带子代理 / busy / 开关）
 node tests\render-check.mjs client.js       # 最小 React 替身渲染：左栏图标 + 中央页 + 设置块 + 5 页签 + 菜单项
 ```
 
-**两条删除路径必须各跑一次。** 假 ctx 里有没有 `workspaceRegistry` 决定走哪条：`e2e.mjs` 没有它（内置），`e2e-official.mjs` 有一个假的（官方）。只跑一条等于让另一条成为从未执行的分支——而它偏偏是最危险的那条。
+**两条删除路径必须各跑一次。** 假 ctx 里有没有 `workspaceRegistry` 决定走哪条：`e2e.mjs` 没有它（内置），`e2e-official.mjs` 有一个假的（官方）。只跑一条等于让另一条成为从未执行的分支——而它偏偏是最危险的那条。`e2e.mjs` 的第二个场景给内置路径补了「有 stop / 有 detachSession / 有归档集」的宿主，用来验证补强后的内置路径不再留悬空登记。
 
 三个测试都带「防空转」：渲染替身会把错误边界展开，`Panel` 若抛错必然被点名（试过故意破坏，能抓到 8 处）。`render-check` 的 React 替身原先缺 `cloneElement`，面板里的 `Tabs` 一用它就整块抛错，于是从 0.1.3 起这个自检一直是红的——0.1.4 补上了替身，它才重新有判别力。
 

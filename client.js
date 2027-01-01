@@ -96,9 +96,12 @@ window.__ModuleLoader__.load({
       overviewBroken: '异常',
       overviewBackend: '删除方式',
       overviewBackendOfficial: '官方 API',
-      overviewBackendLegacy: '内置删除',
+      overviewBackendLegacy: '内置实现',
+      overviewBackendBlocked: '已停用',
       backendOfficialHint: '连带子代理、侧边对话与定时任务一起删，并清理宿主登记',
-      backendLegacyHint: '只删会话目录；宿主升级到 0.4.0-alpha.2 起会自动改用官方 API',
+      backendLegacyHint: '内置实现已补齐：连带子代理、清宿主成员表与归档集；只有定时任务清不掉',
+      backendLegacyHintPlain: '该宿主没有可补强的接口，只能删会话目录，宿主登记会留着',
+      backendBlockedHint: '配置为「只走官方接口」，但当前宿主没有该接口；改回自动或内置即可恢复删除',
       overviewTrash: '回收站',
       overviewUsage: '统计当前页 token',
       overviewUsageDone: '重新统计 token（已统计 {} 个）',
@@ -132,6 +135,11 @@ window.__ModuleLoader__.load({
       settingsHint: '管理面板在左侧栏，这里只放开关键设置。',
       settingsBackup: '删除前备份到回收站',
       settingsBackupHint: '关掉后删除即彻底删除，回收站里没有还原的依据。',
+      settingsBackend: '删除方式',
+      settingsBackendHint: '自动优先用宿主的删除接口；内置是插件自带的实现，老宿主上只能用它。',
+      settingsBackendAuto: '自动',
+      settingsBackendOfficial: '官方接口',
+      settingsBackendLegacy: '内置实现',
       settingsRetention: '回收站保留',
       settingsRetentionHint: '超期的备份会在启动或打开面板时自动清理。',
       settingsForever: '永久',
@@ -1291,8 +1299,8 @@ function Panel(props) {
           // 两条删除路径的行为不一样（连不连带子代理、清不清宿主登记），
           // 所以这一格必须如实显示，不能让用户以为两种模式是一回事。
           label: TEXT.overviewBackend,
-          value: backend && backend.kind === 'official' ? TEXT.overviewBackendOfficial : TEXT.overviewBackendLegacy,
-          hint: backend && backend.kind === 'official' ? TEXT.backendOfficialHint : TEXT.backendLegacyHint,
+          value: backendText(backend).value,
+          hint: backendText(backend).hint,
         }),
       );
 
@@ -1845,6 +1853,30 @@ function Panel(props) {
     }
 
     /** 会话表格的一行（独立组件，hover 才有点击反馈）。 */
+    /**
+     * 「删除方式」这一格的取值。
+     *
+     * 内置实现补齐之后不能再说「只删会话目录」——那句话会让用户低估它做的清理，
+     * 也会让真正的缺口（定时任务）被埋掉。所以按宿主实际提供的能力说。
+     */
+    function backendText(backend) {
+      if (!backend) return { value: '-', hint: '' };
+      const mode = String(backend.mode || 'auto');
+      const suffix = mode === 'auto' ? '' : `（配置：${mode === 'official' ? '只走官方' : '只用内置'}）`;
+      if (backend.kind === 'official') {
+        return { value: TEXT.overviewBackendOfficial, hint: TEXT.backendOfficialHint + suffix };
+      }
+      if (backend.kind === 'blocked') {
+        return { value: TEXT.overviewBackendBlocked, hint: TEXT.backendBlockedHint };
+      }
+      const parity = backend.parity || {};
+      const enhanced = Boolean(parity.reserveDeletion || parity.detach || parity.stop);
+      return {
+        value: TEXT.overviewBackendLegacy,
+        hint: (enhanced ? TEXT.backendLegacyHint : TEXT.backendLegacyHintPlain) + suffix,
+      };
+    }
+
     function SessionRow(props) {
       const { row, picked, child, any, onToggle } = props;
       const [hovered, hover] = useHover();
@@ -2155,6 +2187,15 @@ function Panel(props) {
         { id: 0, label: TEXT.settingsForever },
       ];
 
+      // 三选一：自动 / 只走官方 / 只走内置。
+      // 「只走官方」在宿主没有该接口时会被宿主端拒绝删除并说明原因——不偷偷回退，
+      // 因为用户选的就是「不要用插件自己那套」。
+      const backendOptions = [
+        { id: 'auto', label: TEXT.settingsBackendAuto },
+        { id: 'official', label: TEXT.settingsBackendOfficial },
+        { id: 'legacy', label: TEXT.settingsBackendLegacy },
+      ];
+
       return h(
         'div',
         { style: { width: '100%' } },
@@ -2176,6 +2217,15 @@ function Panel(props) {
             items: dayOptions,
             value: settings.retentionDays,
             onChange: (id) => save({ retentionDays: id }),
+          }),
+        ),
+        h(
+          SettingRow,
+          { title: TEXT.settingsBackend, hint: TEXT.settingsBackendHint },
+          h(Tabs, {
+            items: backendOptions,
+            value: settings.deleteBackend || 'auto',
+            onChange: (id) => save({ deleteBackend: id }),
           }),
         ),
       );

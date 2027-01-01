@@ -47,7 +47,7 @@ import { openInFileManager, openTargets, resolveOpenTarget } from './lib/open.js
 import { listWorkspaces, clearWorkspace } from './lib/workspace.js';
 import { sessionUsage } from './lib/usage.js';
 import { announceRemoved, announceAdded, bareSessionId } from './lib/announce.js';
-import { resolveBackend, describeBackend } from './lib/backend.js';
+import { resolveBackend, describeBackend, normalizeMode, MODES } from './lib/backend.js';
 import { identity } from './lib/version.js';
 
 export const name = 'dsh-trash';
@@ -61,11 +61,16 @@ export function apply(ctx, config = {}) {
   const configDays = Math.max(0, toInt(config.trashRetentionDays, 30));
   const configAutoPurge = config.trashAutoPurge !== false;
   const configBackup = config.backupBeforeDelete !== false;
+  const configBackend = normalizeMode(config.deleteBackend);
   let retentionDays = configDays;
   let autoPurge = configAutoPurge;
   let backupBeforeDelete = configBackup;
+  let deleteBackendMode = configBackend;
 
-  const currentSettings = () => ({ retentionDays, autoPurge, backupBeforeDelete, configDays, configAutoPurge, configBackup });
+  const currentSettings = () => ({
+    retentionDays, autoPurge, backupBeforeDelete, deleteBackend: deleteBackendMode,
+    configDays, configAutoPurge, configBackup, configBackend,
+  });
 
   /** 从 state.json 读回界面里存过的设置；缺项回落到 config。 */
   const loadSettings = () => {
@@ -74,6 +79,7 @@ export function apply(ctx, config = {}) {
     retentionDays = Math.max(0, toInt(store.retentionDays, configDays));
     autoPurge = (typeof store.autoPurge === 'boolean' ? store.autoPurge : configAutoPurge) === true;
     backupBeforeDelete = (typeof store.backupBeforeDelete === 'boolean' ? store.backupBeforeDelete : configBackup) === true;
+    deleteBackendMode = normalizeMode(store.deleteBackend === undefined ? configBackend : store.deleteBackend);
     return currentSettings();
   };
   loadSettings();
@@ -82,7 +88,7 @@ export function apply(ctx, config = {}) {
    * 当前应当使用的删除后端。每次操作现取，不缓存：
    * 服务随插件激活/停用变化，缓存一次会把「宿主升级后仍是旧判定」带到重启之前。
    */
-  const currentBackend = () => resolveBackend(ctx);
+  const currentBackend = () => resolveBackend(ctx, deleteBackendMode);
 
   /**
    * 删完一个会话后必须通知界面，否则侧栏会一直显示这一行，
@@ -95,6 +101,23 @@ export function apply(ctx, config = {}) {
   const announceDeletions = (ids, backendKind) => {
     if (backendKind === 'official') return;
     for (const id of ids || []) announceRemoved(ctx, id);
+  };
+
+  /**
+   * 配置成 `official` 而宿主没有官方 API 时（`kind === 'blocked'`），
+   * 所有删除入口统一在这里挡回去：拒绝并说明原因，而不是偷偷回退到内置路径
+   * ——用户选了「只用官方」，替他改主意比报错更糟。
+   *
+   * @returns {boolean} 已经回过响应就返回 true，调用方直接 return。
+   */
+  const refuseBlockedBackend = (backend, response) => {
+    if (!backend || backend.kind !== 'blocked') return false;
+    send(response, 409, {
+      ok: false,
+      error: backend.reason || '删除已按配置停用',
+      backend: describeBackend(backend),
+    });
+    return true;
   };
 
   if (autoPurge && retentionDays > 0) {
@@ -173,6 +196,7 @@ export function apply(ctx, config = {}) {
           // 操作驱动是唯一不会因为休眠而停摆的时机。
           let deferredRun = { tried: 0, succeeded: 0, succeededIds: [], remained: 0, failed: [] };
           const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
           try {
             deferredRun = await processDeferred(async (id) => deleteOne(id, { backend, backup: backupBeforeDelete }));
             announceDeletions(deferredRun.succeededIds, backend.kind);
@@ -225,6 +249,10 @@ export function apply(ctx, config = {}) {
           if (body.retentionDays !== undefined) store.retentionDays = Math.max(0, toInt(body.retentionDays, retentionDays));
           if (typeof body.autoPurge === 'boolean') store.autoPurge = body.autoPurge;
           if (typeof body.backupBeforeDelete === 'boolean') store.backupBeforeDelete = body.backupBeforeDelete;
+          if (body.deleteBackend !== undefined) {
+            // 非法值一律回到 auto：配置写错的代价应该是「回到默认」，不是让删除失效。
+            store.deleteBackend = normalizeMode(body.deleteBackend);
+          }
           writeState({ settings: store });
           loadSettings();
           // 天数调小之后立刻生效，否则用户要等到重启或下次打开面板才看到效果。
@@ -304,6 +332,7 @@ export function apply(ctx, config = {}) {
 
           let result;
           const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
           try {
             result = await withLock('delete-session', async () => {
               const before = summarise(id);
@@ -376,6 +405,7 @@ export function apply(ctx, config = {}) {
           if (targets.length === 0) return send(response, 400, { ok: false, error: '没有可删除的会话' });
           const stamp = stampName();
           const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
           let results;
           try {
             results = await withLock('batch-delete', async () => {
@@ -482,6 +512,7 @@ export function apply(ctx, config = {}) {
         handler: async (request, response) => {
           let run;
           const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
           try {
             run = await withLock('deferred-run', async () =>
               processDeferred(async (id) => deleteOne(id, { backend, backup: backupBeforeDelete })),
@@ -546,6 +577,7 @@ export function apply(ctx, config = {}) {
           if (!key) return send(response, 400, { ok: false, error: '缺少工作区 key' });
           const dryRun = body.force !== true;
           const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
           try {
             const result = await withLock(`workspace:${key}`, async () =>
               clearWorkspace(key, {

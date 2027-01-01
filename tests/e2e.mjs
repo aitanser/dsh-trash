@@ -183,6 +183,137 @@ check('不传 backup 时按设置跳过备份', () => {
   assert.equal(del3.payload.backup, '');
 });
 
+// ---------------------------------------------------------------------------
+// 场景 2：内置路径的补强版
+//
+// 宿主不给 `deleteSession`，但给了 `workspace/session-stop`、工作区成员表的
+// `detachSession` 与归档集接口——这正是 0.2.x ~ 0.4.0-alpha.1 那段的形态。
+// 这一段测的是「内置删除有没有把官方那套动作补齐」：
+//   1. 先派发 stop，载荷是整个删除集合（含子代理）
+//   2. 子代理目录一起被删，备份也覆盖它
+//   3. 工作区成员表被清，而不是留一行打不开的会话
+// ---------------------------------------------------------------------------
+const routes2 = new Map();
+const server2 = { register: (route) => routes2.set(route.path, route) };
+const stopCalls = [];
+const detached = [];
+const unarchived = [];
+const archivedIds = [];
+const workspaces2 = [{
+  id: '11111111-1111-1111-1111-111111111111',
+  sessionIds: [],
+  detachSession: async (sessionId) => {
+    detached.push(sessionId);
+    // 真实实现会持久移除；这里必须一起改，否则断言到的只是「调用过」而不是「表清了」。
+    const at = workspaces2[0].sessionIds.indexOf(sessionId);
+    if (at >= 0) workspaces2[0].sessionIds.splice(at, 1);
+  },
+}];
+const registry2 = {
+  list: () => workspaces2,
+  get archivedSessionIds() { return archivedIds; },
+  unarchiveSession: async (sessionId) => { unarchived.push(sessionId); },
+  pinnedSessionIds: [],
+  unpinSession: async () => {},
+};
+const ctx2 = {
+  webServer: server2,
+  inject: (_deps, fn) => fn(ctx2),
+  get: (key) => {
+    if (key === 'webServer') return server2;
+    if (key === 'workspaceRegistry') return registry2;
+    return undefined;
+  },
+  emit: () => {},
+  // 等监听器完成的那条路径：记录载荷，用来断言「集合包含子代理」。
+  parallel: async (name2, payload) => { stopCalls.push([name2, [...(payload && payload.sessionIds || [])]]); },
+};
+plugin.apply(ctx2, { trashRetentionDays: 0 });
+
+const rootId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const childId = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+const rootDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${rootId}`);
+const childDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${childId}`);
+const makeSession = (dir, headerObj) => {
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'session.v4.jsonl.zstd');
+  const rows = [JSON.stringify(headerObj), JSON.stringify({ type: 'user/message', data: {} })];
+  fs.writeFileSync(file, zlib.zstdCompressSync(Buffer.from(rows.join('\n') + '\n', 'utf8')));
+  fs.utimesSync(file, old, old);
+  fs.utimesSync(dir, old, old);
+};
+makeSession(rootDir, { ...header, id: `session-${rootId}` });
+makeSession(childDir, { ...header, id: `session-${childId}`, parentSession: `session-${rootId}` });
+workspaces2[0].sessionIds.push(rootId, childId);
+archivedIds.push(rootId);
+
+const call2 = async (routePath, body, method = 'POST') => {
+  const route = routes2.get(routePath);
+  assert.ok(route, `路由未注册: ${routePath}`);
+  let status = 0;
+  let text = '';
+  const response = {
+    writeHead: (code) => { status = code; },
+    end: (chunk) => { text += chunk || ''; },
+  };
+  await route.handler({ method, body, headers: {}, url: routePath }, response);
+  let payload = {};
+  try { payload = JSON.parse(text); } catch { payload = { raw: text }; }
+  return { status, payload };
+};
+
+const del4 = await call2('/cleanup/session/delete', { id: rootId, backup: true });
+check('补强路径：删除成功且标记为内置', () => {
+  assert.equal(del4.status, 200, JSON.stringify(del4.payload));
+  assert.equal(del4.payload.ok, true);
+  assert.equal(del4.payload.backend, 'legacy');
+});
+check('补强路径：先派发 stop，集合含子代理', () => {
+  assert.equal(stopCalls.length, 1);
+  assert.equal(stopCalls[0][0], 'workspace/session-stop');
+  assert.deepEqual([...stopCalls[0][1]].sort(), [rootId, childId].sort());
+});
+check('补强路径：子代理目录一起删掉', () => {
+  assert.equal(fs.existsSync(rootDir), false);
+  assert.equal(fs.existsSync(childDir), false);
+});
+check('补强路径：备份覆盖根与子代理', () => {
+  const stampDir = fs.readdirSync(path.join(dshHome, 'session-trash'))[0];
+  const backed = fs.readdirSync(path.join(dshHome, 'session-trash', stampDir, '--C-tmp-e2e--'));
+  assert.deepEqual([...backed].sort(), [`session-${rootId}`, `session-${childId}`].sort());
+});
+check('补强路径：清工作区成员表', () => {
+  assert.ok(detached.includes(rootId) && detached.includes(childId), JSON.stringify(detached));
+  assert.equal(workspaces2[0].sessionIds.length, 0);
+});
+check('补强路径：清归档集', () => {
+  assert.deepEqual(unarchived, [rootId]);
+});
+
+// ---------------------------------------------------------------------------
+// 场景 3：配置成「只走官方」而宿主没有官方接口
+//
+// 契约是「拒绝并说明原因」，不是偷偷回退到内置——用户选的就是不要内置那套。
+// ---------------------------------------------------------------------------
+const saved3 = await call2('/cleanup/settings', { deleteBackend: 'official' });
+check('配置 deleteBackend=official 会被接受', () => {
+  assert.equal(saved3.status, 200, JSON.stringify(saved3.payload));
+  assert.equal(saved3.payload.settings.deleteBackend, 'official');
+});
+const backend3 = await call2('/cleanup/backend', undefined, 'GET');
+check('宿主无官方接口时后端状态为 blocked', () => {
+  assert.equal(backend3.payload.backend.kind, 'blocked');
+  assert.ok(String(backend3.payload.backend.reason || '').length > 0);
+});
+makeSession(rootDir, { ...header, id: `session-${rootId}` });
+const del5 = await call2('/cleanup/session/delete', { id: rootId, backup: true });
+check('blocked 时拒绝删除而不是偷偷回退', () => {
+  assert.equal(del5.status, 409);
+  assert.equal(del5.payload.ok, false);
+  assert.equal(fs.existsSync(rootDir), true, '被拒的删除不能动磁盘');
+});
+await call2('/cleanup/settings', { deleteBackend: 'auto' });
+
 fs.rmSync(root, { recursive: true, force: true });
 
 let failed = 0;

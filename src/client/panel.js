@@ -291,8 +291,8 @@ function Panel(props) {
           // 两条删除路径的行为不一样（连不连带子代理、清不清宿主登记），
           // 所以这一格必须如实显示，不能让用户以为两种模式是一回事。
           label: TEXT.overviewBackend,
-          value: backend && backend.kind === 'official' ? TEXT.overviewBackendOfficial : TEXT.overviewBackendLegacy,
-          hint: backend && backend.kind === 'official' ? TEXT.backendOfficialHint : TEXT.backendLegacyHint,
+          value: backendText(backend).value,
+          hint: backendText(backend).hint,
         }),
       );
 
@@ -845,6 +845,30 @@ function Panel(props) {
     }
 
     /** 会话表格的一行（独立组件，hover 才有点击反馈）。 */
+    /**
+     * 「删除方式」这一格的取值。
+     *
+     * 内置实现补齐之后不能再说「只删会话目录」——那句话会让用户低估它做的清理，
+     * 也会让真正的缺口（定时任务）被埋掉。所以按宿主实际提供的能力说。
+     */
+    function backendText(backend) {
+      if (!backend) return { value: '-', hint: '' };
+      const mode = String(backend.mode || 'auto');
+      const suffix = mode === 'auto' ? '' : `（配置：${mode === 'official' ? '只走官方' : '只用内置'}）`;
+      if (backend.kind === 'official') {
+        return { value: TEXT.overviewBackendOfficial, hint: TEXT.backendOfficialHint + suffix };
+      }
+      if (backend.kind === 'blocked') {
+        return { value: TEXT.overviewBackendBlocked, hint: TEXT.backendBlockedHint };
+      }
+      const parity = backend.parity || {};
+      const enhanced = Boolean(parity.reserveDeletion || parity.detach || parity.stop);
+      return {
+        value: TEXT.overviewBackendLegacy,
+        hint: (enhanced ? TEXT.backendLegacyHint : TEXT.backendLegacyHintPlain) + suffix,
+      };
+    }
+
     function SessionRow(props) {
       const { row, picked, child, any, onToggle } = props;
       const [hovered, hover] = useHover();
