@@ -314,6 +314,23 @@ check('blocked 时拒绝删除而不是偷偷回退', () => {
 });
 await call2('/cleanup/settings', { deleteBackend: 'auto' });
 
+// ---------------------------------------------------------------------------
+// 场景 4：界面侧传 `session-<uuid>` 也必须能删
+//
+// 本机实测磁盘目录名 255 个带 `session-` 前缀、14 个裸名，而 `listSessions()`
+// 把前缀剥掉后才进 rows。两侧形态不一致时 `collectDeletionSet` 的
+// `row.id === rootId` 永远不成立 —— 症状正是「弹窗能显示 3.1 MB，一点删除
+// 就说找不到该会话目录」。0.1.4 的回归，这里锁死。
+// ---------------------------------------------------------------------------
+makeSession(rootDir, { ...header, id: `session-${rootId}` });
+const delPrefixed = await call2('/cleanup/session/delete', { id: `session-${rootId}`, backup: true });
+check('带 session- 前缀的 id 也能删（两套形态必须归一）', () => {
+  assert.equal(delPrefixed.status, 200, JSON.stringify(delPrefixed.payload));
+  assert.equal(delPrefixed.payload.ok, true, JSON.stringify(delPrefixed.payload));
+  assert.equal(delPrefixed.payload.id, `session-${rootId}`, '对外回传的 id 要保持调用方形态');
+  assert.equal(fs.existsSync(rootDir), false);
+});
+
 fs.rmSync(root, { recursive: true, force: true });
 
 let failed = 0;
