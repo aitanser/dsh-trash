@@ -696,7 +696,35 @@ function Panel(props) {
                       h(
                         Btn,
                         {
+                          kind: 'default',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => run(() => post('/cleanup/deferred/wake', { id: d.id })),
+                          title: TEXT.deferredWakeHint,
+                        },
+                        TEXT.deferredWake,
+                      ),
+                      h(
+                        Btn,
+                        {
                           kind: 'danger',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => {
+                            const yes = typeof window !== 'undefined' && typeof window.confirm === 'function'
+                              ? window.confirm(TEXT.deferredForceConfirm)
+                              : true;
+                            if (!yes) return;
+                            run(() => post('/cleanup/session/force-delete', { id: d.id, confirm: true }));
+                          },
+                          title: TEXT.deferredForceHint,
+                        },
+                        TEXT.deferredForce,
+                      ),
+                      h(
+                        Btn,
+                        {
+                          kind: 'ghost',
                           size: 'sm',
                           disabled: busy,
                           onClick: () => run(() => post('/cleanup/deferred/drop', { id: d.id })),
@@ -739,6 +767,7 @@ function Panel(props) {
               const state = a.result || (a.ok === false ? 'failed' : 'ok');
             const failed = state === 'failed';
             const queued = state === 'deferred';
+            const forced = state === 'forced';
               const target = a.title || a.sessionId || a.id || '';
               return h(
                 'tr',
@@ -754,6 +783,7 @@ function Panel(props) {
                 ),
                 cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '')
                   : queued ? TEXT.auditDeferred + (a.error ? '：' + a.error : '')
+                  : forced ? TEXT.auditForced
                   : TEXT.auditOk, {
                   style: { color: failed ? T.danger : queued ? T.warn : T.success, fontSize: '0.88em' },
                 }),

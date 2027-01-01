@@ -60,6 +60,7 @@ const plugin = await import('file:///' + path.resolve(process.argv[2]).replace(/
 
 const routes = new Map();
 const events = [];
+const parallelCalls = [];
 const server = { register: (route) => routes.set(route.path, route) };
 
 /** 假 registry：行为按宿主语义来（precondition 拒绝 → 返回空数组；否则删目录并返回集合）。 */
@@ -96,6 +97,7 @@ const ctx = {
     return undefined;
   },
   emit: (name, payload) => events.push([name, payload]),
+  parallel: (name, payload) => { parallelCalls.push([name, payload]); return Promise.resolve(); },
 };
 
 plugin.apply(ctx, { trashRetentionDays: 0 });
@@ -234,6 +236,43 @@ const bogus = await call('/cleanup/settings', { deleteBackend: 'nonsense' });
 check('非法 deleteBackend 回落 auto', () => {
   assert.equal(bogus.payload.settings.deleteBackend, 'auto');
 });
+
+
+// ---- 7) 唤醒（A）与强制删除（B） ------------------------------------------
+const busyErr = () => Object.assign(new Error('session is still running'), {
+  name: 'WorkspaceSessionReleaseTimeoutError',
+});
+
+const wakeDir = makeSession(ROOT_ID, null);
+ctx.registry = makeRegistry({ throws: busyErr() });
+const queuedWake = await call('/cleanup/session/delete', { id: ROOT_ID, backup: true });
+ctx.registry = makeRegistry({ children: [] });
+const woke = await call('/cleanup/deferred/wake', { id: ROOT_ID });
+check('唤醒：请宿主停掉后重试成功', () => {
+  assert.equal(queuedWake.status, 202, JSON.stringify(queuedWake.payload));
+  assert.equal(woke.status, 200, JSON.stringify(woke.payload));
+  assert.equal(woke.payload.deleted, true);
+  assert.equal(woke.payload.woke, true, '没有向宿主发 workspace/session-stop');
+  assert.ok(parallelCalls.some(([name]) => name === 'workspace/session-stop'), '宿主没收到 stop 事件');
+  assert.equal(fs.existsSync(wakeDir), false, '会话目录还在');
+});
+
+const forceDir = makeSession(ROOT_ID, null);
+ctx.registry = makeRegistry({ throws: busyErr() });
+const queuedForce = await call('/cleanup/session/delete', { id: ROOT_ID, backup: true });
+const forcedDel = await call('/cleanup/session/force-delete', { id: ROOT_ID, confirm: true });
+check('强制删除：绕过写锁删掉目录并标记 forced', () => {
+  assert.equal(queuedForce.status, 202, JSON.stringify(queuedForce.payload));
+  assert.equal(forcedDel.status, 200, JSON.stringify(forcedDel.payload));
+  assert.equal(forcedDel.payload.forced, true);
+  assert.equal(fs.existsSync(forceDir), false, '会话目录还在');
+});
+
+const noConfirm = await call('/cleanup/session/force-delete', { id: ROOT_ID });
+check('强制删除必须有二次确认', () => {
+  assert.equal(noConfirm.status, 400, JSON.stringify(noConfirm.payload));
+});
+
 
 fs.rmSync(root, { recursive: true, force: true });
 

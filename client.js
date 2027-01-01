@@ -83,6 +83,12 @@ window.__ModuleLoader__.load({
       auditBackup: '备份',
       auditOk: '成功',
   auditDeferred: '已排队',
+  auditForced: '强制删除',
+  deferredWake: '唤醒并重试',
+  deferredWakeHint: '请宿主停掉这个会话，然后立刻重试删除。安全：宿主不答应就什么也不会发生。',
+  deferredForce: '强制删除',
+  deferredForceHint: '跳过宿主的写锁直接删目录。只在该会话确实不再使用时使用。',
+  deferredForceConfirm: '强制删除会绕过宿主的写锁：如果那个会话其实还在用，它的写入会失败。确认这个会话已经不用了吗？',
   activeHint: '这个会话最近还在活动，删除可能被宿主拒绝并排入延后队列——它空闲后才会真正删除。',
 
       // 总览页
@@ -1721,7 +1727,35 @@ function Panel(props) {
                       h(
                         Btn,
                         {
+                          kind: 'default',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => run(() => post('/cleanup/deferred/wake', { id: d.id })),
+                          title: TEXT.deferredWakeHint,
+                        },
+                        TEXT.deferredWake,
+                      ),
+                      h(
+                        Btn,
+                        {
                           kind: 'danger',
+                          size: 'sm',
+                          disabled: busy,
+                          onClick: () => {
+                            const yes = typeof window !== 'undefined' && typeof window.confirm === 'function'
+                              ? window.confirm(TEXT.deferredForceConfirm)
+                              : true;
+                            if (!yes) return;
+                            run(() => post('/cleanup/session/force-delete', { id: d.id, confirm: true }));
+                          },
+                          title: TEXT.deferredForceHint,
+                        },
+                        TEXT.deferredForce,
+                      ),
+                      h(
+                        Btn,
+                        {
+                          kind: 'ghost',
                           size: 'sm',
                           disabled: busy,
                           onClick: () => run(() => post('/cleanup/deferred/drop', { id: d.id })),
@@ -1764,6 +1798,7 @@ function Panel(props) {
               const state = a.result || (a.ok === false ? 'failed' : 'ok');
             const failed = state === 'failed';
             const queued = state === 'deferred';
+            const forced = state === 'forced';
               const target = a.title || a.sessionId || a.id || '';
               return h(
                 'tr',
@@ -1779,6 +1814,7 @@ function Panel(props) {
                 ),
                 cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '')
                   : queued ? TEXT.auditDeferred + (a.error ? '：' + a.error : '')
+                  : forced ? TEXT.auditForced
                   : TEXT.auditOk, {
                   style: { color: failed ? T.danger : queued ? T.warn : T.success, fontSize: '0.88em' },
                 }),

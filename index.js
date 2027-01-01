@@ -56,6 +56,33 @@ const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 
 /**
+ * 请宿主停掉一个会话（3 秒上限）。
+ *
+ * 用 `ctx.parallel` 而不是 `ctx.emit`：前者会等监听器完成。宿主不响应也不算失败——
+ * 这只是「请求释放」，成不成由它决定。
+ */
+async function stopOne(ctx, id) {
+  if (!ctx || typeof ctx.parallel !== 'function') return false;
+  let timer;
+  try {
+    const timedOut = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), 3_000);
+      timer.unref?.();
+    });
+    const done = ctx.parallel('workspace/session-stop', { sessionIds: [id] }).then(() => true, (cause) => {
+      note(`唤醒 ${id} 时监听器报错：${(cause && cause.message) || cause}`);
+      return false;
+    });
+    return await Promise.race([done, timedOut]);
+  } catch (cause) {
+    note(`唤醒 ${id} 失败：${(cause && cause.message) || cause}`);
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * 这个失败是不是「现在不是时候」（会话还被宿主占着），而不是真出错。
  *
  * 一处判定，两处复用：审计的 result 要记成 deferred（否则面板显示「失败」，
@@ -569,6 +596,90 @@ export function apply(ctx, config = {}) {
           }
           announceDeletions(run.succeededIds, backend.kind);
           return send(response, 200, { ok: true, ...run, backend: describeBackend(backend), deferred: listDeferred() });
+        },
+      },
+      {
+        // 唤醒：请宿主停掉这个会话，然后立刻重试删除。
+        //
+        // 宿主的写锁挂在 SessionHandle 上，只有持有者 close 才释放，插件没有 API
+        // 能解锁别人。但如果占着它的是 DSH 自己的 Agent，一次 workspace/session-stop
+        // 就会让那个 Agent 关掉会话、锁随之释放。安全：宿主不答应就什么也不会发生。
+        path: '/cleanup/deferred/wake',
+        method: 'POST',
+        label: 'cleanup wake deferred',
+        handler: async (request, response) => {
+          const body = await readJsonBody(request);
+          const id = typeof body.id === 'string' ? body.id : '';
+          if (!SESSION_ID.test(id)) return send(response, 400, { ok: false, error: '会话标识不合法' });
+          const backend = currentBackend();
+          if (refuseBlockedBackend(backend, response)) return undefined;
+
+          const stopped = await stopOne(ctx, id);
+          // 给宿主一点时间关句柄，再重试；刚 stop 完就删，锁还在。
+          await new Promise((resolve) => setTimeout(resolve, 400));
+
+          let outcome;
+          try {
+            outcome = await withLock('delete-session', () => deleteOne(id, { backend, backup: backupBeforeDelete }));
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
+          if (outcome.ok) {
+            removeDeferred(id);
+            announceDeletions([id], outcome.backend || backend.kind);
+            return send(response, 200, { ok: true, woke: stopped, deleted: true, deferred: listDeferred() });
+          }
+          const busy = isBusyOutcome(outcome);
+          return send(response, busy ? 202 : 409, {
+            ok: busy,
+            woke: stopped,
+            deleted: false,
+            deferred: listDeferred(),
+            message: busy
+              ? '宿主没有释放这个会话，它仍在使用中。可能被别的进程占着——重启 DSH 一定能释放。'
+              : String(outcome.error || '删除失败'),
+          });
+        },
+      },
+      {
+        // 强制删除：跳过宿主写锁，直接删目录 + 清登记。
+        // 危险动作，必须显式 confirm: true；审计记 forced，面板用红色标出来。
+        path: '/cleanup/session/force-delete',
+        method: 'POST',
+        label: 'cleanup force delete session',
+        handler: async (request, response) => {
+          const body = await readJsonBody(request);
+          const id = typeof body.id === 'string' ? body.id : '';
+          if (!SESSION_ID.test(id)) return send(response, 400, { ok: false, error: '会话标识不合法' });
+          if (body.confirm !== true) {
+            return send(response, 400, { ok: false, error: '强制删除需要二次确认（confirm: true）' });
+          }
+          const backend = currentBackend();
+          const before = summarise(id);
+          let outcome;
+          try {
+            outcome = await withLock('delete-session', () =>
+              deleteOne(id, { backend, force: true, backup: body.backup !== false }),
+            );
+          } catch (cause) {
+            return send(response, 409, { ok: false, error: String((cause && cause.message) || cause) });
+          }
+          audit({
+            action: 'delete',
+            sessionId: bareSessionId(id),
+            title: before.title,
+            sizeBytes: before.sizeBytes,
+            backup: outcome.backup || '',
+            backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
+            result: outcome.ok ? 'forced' : 'failed',
+            error: outcome.ok ? '' : outcome.error,
+            detail: 'forced=true',
+          });
+          if (outcome.ok) {
+            removeDeferred(id);
+            announceDeletions([id], 'legacy');
+          }
+          return send(response, outcome.ok ? 200 : 409, { ...outcome, forced: true, deferred: listDeferred() });
         },
       },
       {

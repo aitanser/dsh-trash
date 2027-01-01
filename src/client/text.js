@@ -66,6 +66,12 @@
       auditBackup: '备份',
       auditOk: '成功',
   auditDeferred: '已排队',
+  auditForced: '强制删除',
+  deferredWake: '唤醒并重试',
+  deferredWakeHint: '请宿主停掉这个会话，然后立刻重试删除。安全：宿主不答应就什么也不会发生。',
+  deferredForce: '强制删除',
+  deferredForceHint: '跳过宿主的写锁直接删目录。只在该会话确实不再使用时使用。',
+  deferredForceConfirm: '强制删除会绕过宿主的写锁：如果那个会话其实还在用，它的写入会失败。确认这个会话已经不用了吗？',
   activeHint: '这个会话最近还在活动，删除可能被宿主拒绝并排入延后队列——它空闲后才会真正删除。',
 
       // 总览页
