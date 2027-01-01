@@ -66,6 +66,9 @@
         }
       };
 
+      // 最近 5 分钟还在写入 = 宿主很可能仍持有写锁，删除会被拒并排队；先说清楚，别让人反复点。
+      const recentActive = Boolean(stat && typeof stat.lastActive === 'number'
+        && Date.now() - stat.lastActive < 5 * 60 * 1000);
       const rows = statsRows(stat);
 
       return h(
@@ -144,6 +147,7 @@
               h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
               h('span', {}, TEXT.export),
             ),
+            recentActive && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.activeHint)) : null,
             !drillDone && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.drillHint)) : null,
             error ? h('div', { style: { marginTop: 14 } }, banner('danger', `${TEXT.failed}：${error}`)) : null,
           ),

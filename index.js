@@ -55,6 +55,19 @@ export const name = 'dsh-trash';
 const SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 
+/**
+ * 这个失败是不是「现在不是时候」（会话还被宿主占着），而不是真出错。
+ *
+ * 一处判定，两处复用：审计的 result 要记成 deferred（否则面板显示「失败」，
+ * 用户以为坏了会反复点），202 分支也要靠它决定进延后队列。
+ * 文案随版本变过几次，所以同时认 busy 标志与几种措辞。
+ */
+function isBusyOutcome(outcome) {
+  if (!outcome || outcome.ok) return false;
+  if (outcome.busy === true) return true;
+  return /仍|正在运行|占用|使用中|in use|busy/i.test(String(outcome.error || ''));
+}
+
 export function apply(ctx, config = {}) {
   // 保留策略与开关：插件 config 提供默认值，界面里改过的存 state.json 并覆盖它。
   // 必须是 let —— 设置页保存后要立刻生效，而重建模块不在选项里。
@@ -136,6 +149,31 @@ export function apply(ctx, config = {}) {
         });
     }, 15_000);
     timer.unref?.();
+  }
+
+  // 延后队列的自有节奏。
+  //
+  // 原来它只在「刷面板 / 点删除」时被顺手带一下，于是排进去的条目可能几十分钟
+  // 一次都没被重试（实测 attempts 停在 0），「空闲后自动删除」成了空话。
+  // 这里给它一个 60 秒的定时器；`unref` 保证它不会拖住进程退出，
+  // 且用一个在跑标志避免与面板请求里的那次并发重试。
+  let deferredSweeping = false;
+  const deferredTimer = setInterval(() => {
+    if (deferredSweeping) return;
+    deferredSweeping = true;
+    processDeferred(async (id) => deleteOne(id, { backend: currentBackend(), backup: backupBeforeDelete }))
+      .then((run) => {
+        if (run && run.succeeded > 0) {
+          announceDeletions(run.succeededIds, currentBackend().kind);
+          note(`延后队列自动重试：成功 ${run.succeeded}，剩余 ${run.remained}`);
+        }
+      })
+      .catch((cause) => note(`延后队列自动重试失败：${(cause && cause.message) || cause}`))
+      .finally(() => { deferredSweeping = false; });
+  }, 60_000);
+  deferredTimer.unref?.();
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(() => () => clearInterval(deferredTimer), 'dsh-trash: deferred sweeper');
   }
 
   ctx.inject?.(['webServer'], (web) => {
@@ -349,7 +387,7 @@ export function apply(ctx, config = {}) {
                 sizeBytes: before.sizeBytes,
                 backup: outcome.backup || '',
                 backupSha: outcome.backup ? fingerprint(outcome.backup) : '',
-                result: outcome.ok ? 'ok' : 'failed',
+                result: outcome.ok ? 'ok' : (isBusyOutcome(outcome) ? 'deferred' : 'failed'),
                 error: outcome.ok ? '' : outcome.error,
                 // 记下用的是哪条路径：将来决定「能不能退休内置删除」要靠这份数据。
                 detail: `backend=${outcome.backend || backend.kind}`,
@@ -367,7 +405,7 @@ export function apply(ctx, config = {}) {
           // 活跃会话被拒时进队列：用户不用自己盯着，之后每次操作会顺手重试。
           // 这是「现在不是时候」而不是失败，所以返回 202 且 payload.ok = true ——
           // 前端按 ok 判成败，写 ok: false 会让它渲染成红框「失败」，把人吓一跳。
-          if (!result.ok && (result.busy === true || /仍|正在运行|占用/.test(String(result.error || '')))) {
+          if (!result.ok && isBusyOutcome(result)) {
             const info = summarise(id);
             enqueueDeferred({ id, title: info.title, reason: result.error });
             return send(response, 202, {

@@ -736,7 +736,9 @@ function Panel(props) {
             'tbody',
             {},
             auditRows.map((a, i) => {
-              const failed = a.result ? a.result === 'failed' : a.ok === false;
+              const state = a.result || (a.ok === false ? 'failed' : 'ok');
+            const failed = state === 'failed';
+            const queued = state === 'deferred';
               const target = a.title || a.sessionId || a.id || '';
               return h(
                 'tr',
@@ -750,8 +752,10 @@ function Panel(props) {
                     target.length > 10 ? target.slice(0, 8) + '…' : target || '—',
                   ),
                 ),
-                cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '') : TEXT.auditOk, {
-                  style: { color: failed ? T.danger : T.success, fontSize: '0.88em' },
+                cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '')
+                  : queued ? TEXT.auditDeferred + (a.error ? '：' + a.error : '')
+                  : TEXT.auditOk, {
+                  style: { color: failed ? T.danger : queued ? T.warn : T.success, fontSize: '0.88em' },
                 }),
                 cell(a.backup ? a.backupSha || a.backup.slice(-8) : '—', {
                   style: { fontFamily: MONO, fontSize: '0.82em', color: T.dim },

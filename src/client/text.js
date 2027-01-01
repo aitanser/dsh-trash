@@ -65,6 +65,8 @@
       auditResult: '结果',
       auditBackup: '备份',
       auditOk: '成功',
+  auditDeferred: '已排队',
+  activeHint: '这个会话最近还在活动，删除可能被宿主拒绝并排入延后队列——它空闲后才会真正删除。',
 
       // 总览页
       overviewWorkspaces: '工作区',

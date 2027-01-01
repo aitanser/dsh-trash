@@ -82,6 +82,8 @@ window.__ModuleLoader__.load({
       auditResult: '结果',
       auditBackup: '备份',
       auditOk: '成功',
+  auditDeferred: '已排队',
+  activeHint: '这个会话最近还在活动，删除可能被宿主拒绝并排入延后队列——它空闲后才会真正删除。',
 
       // 总览页
       overviewWorkspaces: '工作区',
@@ -917,6 +919,9 @@ window.__ModuleLoader__.load({
         }
       };
 
+      // 最近 5 分钟还在写入 = 宿主很可能仍持有写锁，删除会被拒并排队；先说清楚，别让人反复点。
+      const recentActive = Boolean(stat && typeof stat.lastActive === 'number'
+        && Date.now() - stat.lastActive < 5 * 60 * 1000);
       const rows = statsRows(stat);
 
       return h(
@@ -995,6 +1000,7 @@ window.__ModuleLoader__.load({
               h('input', { type: 'checkbox', checked: exportMd, onChange: (e) => setExportMd(e.target.checked) }),
               h('span', {}, TEXT.export),
             ),
+            recentActive && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.activeHint)) : null,
             !drillDone && !busy ? h('div', { style: { marginTop: 14 } }, banner('warn', TEXT.drillHint)) : null,
             error ? h('div', { style: { marginTop: 14 } }, banner('danger', `${TEXT.failed}：${error}`)) : null,
           ),
@@ -1755,7 +1761,9 @@ function Panel(props) {
             'tbody',
             {},
             auditRows.map((a, i) => {
-              const failed = a.result ? a.result === 'failed' : a.ok === false;
+              const state = a.result || (a.ok === false ? 'failed' : 'ok');
+            const failed = state === 'failed';
+            const queued = state === 'deferred';
               const target = a.title || a.sessionId || a.id || '';
               return h(
                 'tr',
@@ -1769,8 +1777,10 @@ function Panel(props) {
                     target.length > 10 ? target.slice(0, 8) + '…' : target || '—',
                   ),
                 ),
-                cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '') : TEXT.auditOk, {
-                  style: { color: failed ? T.danger : T.success, fontSize: '0.88em' },
+                cell(failed ? TEXT.failed + (a.error ? '：' + a.error : '')
+                  : queued ? TEXT.auditDeferred + (a.error ? '：' + a.error : '')
+                  : TEXT.auditOk, {
+                  style: { color: failed ? T.danger : queued ? T.warn : T.success, fontSize: '0.88em' },
                 }),
                 cell(a.backup ? a.backupSha || a.backup.slice(-8) : '—', {
                   style: { fontFamily: MONO, fontSize: '0.82em', color: T.dim },
