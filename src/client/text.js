@@ -106,6 +106,7 @@
       deletedToast: '已删除 1 个会话，可在回收站还原。',
       deletedManyToast: '已删除 {} 个会话，可在回收站还原。',
       deletedNoBackupToast: '已删除 1 个会话（未备份，无法还原）。',
+  deferredToast: '该会话正在使用中，已排入延后队列，空闲后会自动删除。',
       restoredToast: '已还原 {} 个会话。',
   restoredFullToast: '已完整恢复 {} 个会话：文件、工作区位置、归档/置顶与定时任务都放回去了。',
   restoredPartialToast: '已还原 {} 个会话，但 {n} 项没恢复：',

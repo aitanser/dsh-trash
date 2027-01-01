@@ -365,13 +365,16 @@ export function apply(ctx, config = {}) {
           if (result.ok) announceDeletions([id], result.backend || backend.kind);
 
           // 活跃会话被拒时进队列：用户不用自己盯着，之后每次操作会顺手重试。
+          // 这是「现在不是时候」而不是失败，所以返回 202 且 payload.ok = true ——
+          // 前端按 ok 判成败，写 ok: false 会让它渲染成红框「失败」，把人吓一跳。
           if (!result.ok && (result.busy === true || /仍|正在运行|占用/.test(String(result.error || '')))) {
             const info = summarise(id);
             enqueueDeferred({ id, title: info.title, reason: result.error });
             return send(response, 202, {
-              ok: false,
+              ok: true,
               deferred: true,
-              error: `${result.error}。已排入延后队列，会话空闲后会自动删除。`,
+              queued: true,
+              message: `${info.title ? '「' + info.title + '」' : '该会话'}正在使用中，已排入延后队列——它空闲后会自动删除。`,
             });
           }
 

@@ -77,7 +77,8 @@ function makeRegistry(overrides = {}) {
       if (overrides.empty) return [];
       const ids = [id, ...(overrides.children || [])];
       for (const one of ids) {
-        fs.rmSync(path.join(sessionsDir, `session-${one}`), { recursive: true, force: true });
+        // 插件传进来的是宿主 id（= 目录名），原样拼目录；再套一层 session- 就成了双重前缀
+        fs.rmSync(path.join(sessionsDir, one), { recursive: true, force: true });
       }
       return ids;
     },
@@ -128,7 +129,8 @@ const rootDir = makeSession(ROOT_ID, null);
 const childDir = makeSession(CHILD_ID, `session-${ROOT_ID}`);
 
 // 1) 官方后端：precondition 内备份 + 连带子代理
-ctx.registry = makeRegistry({ children: [CHILD_ID] });
+// 宿主返回的成员 id 也是「目录名」形态
+ctx.registry = makeRegistry({ children: [`session-${CHILD_ID}`] });
 const del = await call('/cleanup/session/delete', { id: ROOT_ID, backup: true });
 check('走官方 API 且把备份塞进 precondition', () => {
   assert.equal(del.status, 200, JSON.stringify(del.payload));

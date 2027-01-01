@@ -47,6 +47,14 @@
             backup,
             export: exportMd,
           });
+          // 202 + deferred：会话在忙，进了延后队列。这不是失败，也不是删完了，
+          // 用中性提示说清「进队列了」，别弹「已删除」也别弹红框。
+          if (result && result.deferred) {
+            toast(result.message || TEXT.deferredToast, 'info');
+            if (typeof onDeleted === 'function') onDeleted(result);
+            onClose();
+            return;
+          }
           toast(backup ? TEXT.deletedToast : TEXT.deletedNoBackupToast, 'success');
           if (typeof onDeleted === 'function') onDeleted(result);
           onClose();
@@ -54,7 +62,6 @@
           setBusy(false);
           const message = cause.message || String(cause);
           setError(message);
-          // 202（排进延后队列）不是失败，用中性提示，别让用户以为删坏了。
           toast(message, 'danger');
         }
       };

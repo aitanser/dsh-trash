@@ -123,6 +123,7 @@ window.__ModuleLoader__.load({
       deletedToast: '已删除 1 个会话，可在回收站还原。',
       deletedManyToast: '已删除 {} 个会话，可在回收站还原。',
       deletedNoBackupToast: '已删除 1 个会话（未备份，无法还原）。',
+  deferredToast: '该会话正在使用中，已排入延后队列，空闲后会自动删除。',
       restoredToast: '已还原 {} 个会话。',
   restoredFullToast: '已完整恢复 {} 个会话：文件、工作区位置、归档/置顶与定时任务都放回去了。',
   restoredPartialToast: '已还原 {} 个会话，但 {n} 项没恢复：',
@@ -897,6 +898,14 @@ window.__ModuleLoader__.load({
             backup,
             export: exportMd,
           });
+          // 202 + deferred：会话在忙，进了延后队列。这不是失败，也不是删完了，
+          // 用中性提示说清「进队列了」，别弹「已删除」也别弹红框。
+          if (result && result.deferred) {
+            toast(result.message || TEXT.deferredToast, 'info');
+            if (typeof onDeleted === 'function') onDeleted(result);
+            onClose();
+            return;
+          }
           toast(backup ? TEXT.deletedToast : TEXT.deletedNoBackupToast, 'success');
           if (typeof onDeleted === 'function') onDeleted(result);
           onClose();
@@ -904,7 +913,6 @@ window.__ModuleLoader__.load({
           setBusy(false);
           const message = cause.message || String(cause);
           setError(message);
-          // 202（排进延后队列）不是失败，用中性提示，别让用户以为删坏了。
           toast(message, 'danger');
         }
       };

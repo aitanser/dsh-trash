@@ -230,10 +230,10 @@ const ctx2 = {
 };
 plugin.apply(ctx2, { trashRetentionDays: 0 });
 
-const rootId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-const childId = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
-const rootDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${rootId}`);
-const childDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${childId}`);
+const rootId = 'session-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const childId = 'session-bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+const rootDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', rootId);
+const childDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', childId);
 const makeSession = (dir, headerObj) => {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, 'session.v4.jsonl.zstd');
@@ -242,8 +242,8 @@ const makeSession = (dir, headerObj) => {
   fs.utimesSync(file, old, old);
   fs.utimesSync(dir, old, old);
 };
-makeSession(rootDir, { ...header, id: `session-${rootId}` });
-makeSession(childDir, { ...header, id: `session-${childId}`, parentSession: `session-${rootId}` });
+makeSession(rootDir, { ...header, id: rootId });
+makeSession(childDir, { ...header, id: childId, parentSession: rootId });
 workspaces2[0].sessionIds.push(rootId, childId);
 archivedIds.push(rootId);
 
@@ -280,7 +280,7 @@ check('补强路径：子代理目录一起删掉', () => {
 check('补强路径：备份覆盖根与子代理', () => {
   const stampDir = fs.readdirSync(path.join(dshHome, 'session-trash'))[0];
   const backed = fs.readdirSync(path.join(dshHome, 'session-trash', stampDir, '--C-tmp-e2e--'));
-  assert.deepEqual([...backed].sort(), [`session-${rootId}`, `session-${childId}`].sort());
+  assert.deepEqual([...backed].sort(), [rootId, childId].sort());
 });
 check('补强路径：清工作区成员表', () => {
   assert.ok(detached.includes(rootId) && detached.includes(childId), JSON.stringify(detached));
@@ -305,7 +305,7 @@ check('宿主无官方接口时后端状态为 blocked', () => {
   assert.equal(backend3.payload.backend.kind, 'blocked');
   assert.ok(String(backend3.payload.backend.reason || '').length > 0);
 });
-makeSession(rootDir, { ...header, id: `session-${rootId}` });
+makeSession(rootDir, { ...header, id: rootId });
 const del5 = await call2('/cleanup/session/delete', { id: rootId, backup: true });
 check('blocked 时拒绝删除而不是偷偷回退', () => {
   assert.equal(del5.status, 409);
@@ -322,12 +322,13 @@ await call2('/cleanup/settings', { deleteBackend: 'auto' });
 // `row.id === rootId` 永远不成立 —— 症状正是「弹窗能显示 3.1 MB，一点删除
 // 就说找不到该会话目录」。0.1.4 的回归，这里锁死。
 // ---------------------------------------------------------------------------
-makeSession(rootDir, { ...header, id: `session-${rootId}` });
-const delPrefixed = await call2('/cleanup/session/delete', { id: `session-${rootId}`, backup: true });
-check('带 session- 前缀的 id 也能删（两套形态必须归一）', () => {
-  assert.equal(delPrefixed.status, 200, JSON.stringify(delPrefixed.payload));
-  assert.equal(delPrefixed.payload.ok, true, JSON.stringify(delPrefixed.payload));
-  assert.equal(delPrefixed.payload.id, `session-${rootId}`, '对外回传的 id 要保持调用方形态');
+makeSession(rootDir, { ...header, id: rootId });
+const bareId = rootId.replace(/^session-/, '');
+const delBare = await call2('/cleanup/session/delete', { id: bareId, backup: true });
+check('传裸 uuid 也能删（宿主 id 有两种形态）', () => {
+  assert.equal(delBare.status, 200, JSON.stringify(delBare.payload));
+  assert.equal(delBare.payload.ok, true, JSON.stringify(delBare.payload));
+  assert.equal(delBare.payload.id, bareId, '对外回传的 id 要保持调用方形态');
   assert.equal(fs.existsSync(rootDir), false);
 });
 
@@ -339,8 +340,8 @@ check('带 session- 前缀的 id 也能删（两套形态必须归一）', () =>
 // ---------------------------------------------------------------------------
 const routes3 = new Map();
 const server3 = { register: (r) => routes3.set(r.path, r) };
-const rid = 'cccccccc-dddd-eeee-ffff-000000000000';
-const anchor = 'dddddddd-eeee-ffff-0000-111111111111';
+const rid = 'session-cccccccc-dddd-eeee-ffff-000000000000';
+const anchor = 'session-dddddddd-eeee-ffff-0000-111111111111';
 const attached = [];
 const repositioned = [];
 const archivedCalls = [];
@@ -349,7 +350,7 @@ const scheduleCreate = [];
 const workspace3 = {
   id: '33333333-3333-3333-3333-333333333333',
   // 成员表：newest 在前。目标在中间，后面还有 anchor —— 用来验「插回原位」。
-  sessionIds: ['eeeeeeee-ffff-0000-1111-222222222222', rid, anchor],
+  sessionIds: ['session-eeeeeeee-ffff-0000-1111-222222222222', rid, anchor],
   attachSession: async (sessionId) => {
     attached.push(sessionId);
     if (!workspace3.sessionIds.includes(sessionId)) workspace3.sessionIds.unshift(sessionId);
@@ -377,7 +378,7 @@ const schedule3 = {
   catalog: async () => [{
     id: 'sch-1', kind: 'every', title: '每小时的提醒', prompt: '看看进度',
     everySeconds: 3600, scheduledAt: '2027-01-02T02:00:00.000Z', status: 'active',
-    target: { kind: 'session', sessionId: `session-${rid}` },
+    target: { kind: 'session', sessionId: rid },
   }],
   create: async (request) => { scheduleCreate.push(request); return { id: 'sch-new' }; },
 };
@@ -395,8 +396,8 @@ const ctx3 = {
 };
 plugin.apply(ctx3, { trashRetentionDays: 0 });
 
-const ridDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${rid}`);
-makeSession(ridDir, { ...header, id: `session-${rid}` });
+const ridDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', rid);
+makeSession(ridDir, { ...header, id: rid });
 
 const call3 = async (routePath, body, method = 'POST') => {
   const route = routes3.get(routePath);
@@ -433,7 +434,7 @@ check('完整恢复：meta.json 记下了定时任务', () => {
   const member = meta6.members.find((m) => m.id === rid);
   assert.equal(member.scheduledTasks.length, 1);
   assert.deepEqual(member.scheduledTasks[0].timing, { kind: 'every', every_seconds: 3600 });
-  assert.deepEqual(member.scheduledTasks[0].target, { kind: 'session', sessionId: `session-${rid}` });
+  assert.deepEqual(member.scheduledTasks[0].target, { kind: 'session', sessionId: rid });
 });
 
 const restore6 = await call3('/cleanup/trash/restore', { entry: stamp6 });
