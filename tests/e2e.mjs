@@ -331,6 +331,144 @@ check('带 session- 前缀的 id 也能删（两套形态必须归一）', () =>
   assert.equal(fs.existsSync(rootDir), false);
 });
 
+// ---------------------------------------------------------------------------
+// 场景 5：完整恢复——工作区归属、组内位置、归档、置顶、定时任务
+//
+// 文件回磁盘只是「找回来了」。删之前必须把宿主登记一起存进 meta.json，
+// 还原后再逐项放回去，否则用户在界面上看到的还是「落到未分组」的孤儿。
+// ---------------------------------------------------------------------------
+const routes3 = new Map();
+const server3 = { register: (r) => routes3.set(r.path, r) };
+const rid = 'cccccccc-dddd-eeee-ffff-000000000000';
+const anchor = 'dddddddd-eeee-ffff-0000-111111111111';
+const attached = [];
+const repositioned = [];
+const archivedCalls = [];
+const pinnedCalls = [];
+const scheduleCreate = [];
+const workspace3 = {
+  id: '33333333-3333-3333-3333-333333333333',
+  // 成员表：newest 在前。目标在中间，后面还有 anchor —— 用来验「插回原位」。
+  sessionIds: ['eeeeeeee-ffff-0000-1111-222222222222', rid, anchor],
+  attachSession: async (sessionId) => {
+    attached.push(sessionId);
+    if (!workspace3.sessionIds.includes(sessionId)) workspace3.sessionIds.unshift(sessionId);
+  },
+  insertSessionBefore: async (sessionId, beforeId) => {
+    repositioned.push([sessionId, beforeId]);
+    const at = workspace3.sessionIds.indexOf(sessionId);
+    if (at >= 0) workspace3.sessionIds.splice(at, 1);
+    const bi = workspace3.sessionIds.indexOf(beforeId);
+    if (bi >= 0) workspace3.sessionIds.splice(bi, 0, sessionId);
+    else workspace3.sessionIds.push(sessionId);
+  },
+};
+const archived3 = [rid];
+const pinned3 = [rid];
+const registry3 = {
+  list: () => [workspace3],
+  get: (wid) => (wid === workspace3.id ? workspace3 : undefined),
+  get archivedSessionIds() { return archived3; },
+  archiveSession: async (sessionId) => { archivedCalls.push(sessionId); },
+  get pinnedSessionIds() { return pinned3; },
+  pinSession: async (sessionId) => { pinnedCalls.push(sessionId); },
+};
+const schedule3 = {
+  catalog: async () => [{
+    id: 'sch-1', kind: 'every', title: '每小时的提醒', prompt: '看看进度',
+    everySeconds: 3600, scheduledAt: '2027-01-02T02:00:00.000Z', status: 'active',
+    target: { kind: 'session', sessionId: `session-${rid}` },
+  }],
+  create: async (request) => { scheduleCreate.push(request); return { id: 'sch-new' }; },
+};
+const ctx3 = {
+  webServer: server3,
+  inject: (_deps, fn) => fn(ctx3),
+  get: (key) => {
+    if (key === 'webServer') return server3;
+    if (key === 'workspaceRegistry') return registry3;
+    if (key === 'schedule') return schedule3;
+    return undefined;
+  },
+  emit: () => {},
+  parallel: async () => {},
+};
+plugin.apply(ctx3, { trashRetentionDays: 0 });
+
+const ridDir = path.join(dshHome, 'sessions', '--C-tmp-e2e--', `session-${rid}`);
+makeSession(ridDir, { ...header, id: `session-${rid}` });
+
+const call3 = async (routePath, body, method = 'POST') => {
+  const route = routes3.get(routePath);
+  assert.ok(route, `路由未注册: ${routePath}`);
+  let status = 0;
+  let text = '';
+  const response = { writeHead: (code) => { status = code; }, end: (chunk) => { text += chunk || ''; } };
+  await route.handler({ method, body, headers: {}, url: routePath }, response);
+  let payload = {};
+  try { payload = JSON.parse(text); } catch { payload = { raw: text }; }
+  return { status, payload };
+};
+
+const del6 = await call3('/cleanup/session/delete', { id: rid, backup: true });
+check('完整恢复：删除成功', () => {
+  assert.equal(del6.status, 200, JSON.stringify(del6.payload));
+  assert.equal(del6.payload.ok, true);
+});
+// 取最新那个戳：前面几个场景也留下过备份，readdir 的顺序不保证是最新的。
+const stamp6 = fs.readdirSync(path.join(dshHome, 'session-trash')).sort().pop();
+const meta6 = JSON.parse(fs.readFileSync(path.join(dshHome, 'session-trash', stamp6, 'meta.json'), 'utf8'));
+check('完整恢复：meta.json 记下了工作区/位置/归档/置顶', () => {
+  assert.equal(meta6.version, 1);
+  const member = meta6.members.find((m) => m.id === rid);
+  assert.ok(member, '没有该会话的成员记录');
+  assert.equal(member.workspaceId, workspace3.id);
+  assert.equal(member.beforeId, anchor);
+  assert.equal(member.index, 1);
+  assert.equal(member.archived, true);
+  assert.equal(member.pinned, true);
+  assert.equal(member.pinIndex, 0);
+});
+check('完整恢复：meta.json 记下了定时任务', () => {
+  const member = meta6.members.find((m) => m.id === rid);
+  assert.equal(member.scheduledTasks.length, 1);
+  assert.deepEqual(member.scheduledTasks[0].timing, { kind: 'every', every_seconds: 3600 });
+  assert.deepEqual(member.scheduledTasks[0].target, { kind: 'session', sessionId: `session-${rid}` });
+});
+
+const restore6 = await call3('/cleanup/trash/restore', { entry: stamp6 });
+check('完整恢复：还原成功且无未恢复项', () => {
+  assert.equal(restore6.status, 200, JSON.stringify(restore6.payload));
+  assert.equal(restore6.payload.ok, true);
+  assert.deepEqual(restore6.payload.unresolved, []);
+  assert.equal(restore6.payload.legacyBackup, false);
+});
+check('完整恢复：文件回到磁盘', () => {
+  assert.equal(fs.existsSync(ridDir), true);
+});
+check('完整恢复：挂回工作区', () => {
+  assert.ok(attached.includes(rid), JSON.stringify(attached));
+});
+check('完整恢复：插回原位置', () => {
+  assert.deepEqual(repositioned, [[rid, anchor]]);
+  assert.equal(workspace3.sessionIds.indexOf(rid), 1, JSON.stringify(workspace3.sessionIds));
+});
+check('完整恢复：恢复归档', () => {
+  assert.deepEqual(archivedCalls, [rid]);
+});
+check('完整恢复：恢复置顶', () => {
+  assert.deepEqual(pinnedCalls, [rid]);
+});
+check('完整恢复：重建定时任务且规则正确', () => {
+  assert.equal(scheduleCreate.length, 1, JSON.stringify(scheduleCreate));
+  assert.deepEqual(scheduleCreate[0].timing, { kind: 'every', every_seconds: 3600 });
+  assert.equal(scheduleCreate[0].title, '每小时的提醒');
+  assert.equal(scheduleCreate[0].prompt, '看看进度');
+});
+check('完整恢复：全部恢复成功才丢弃备份', () => {
+  assert.equal(fs.existsSync(path.join(dshHome, 'session-trash', stamp6)), false);
+});
+
 fs.rmSync(root, { recursive: true, force: true });
 
 let failed = 0;

@@ -600,7 +600,20 @@ function Panel(props) {
                             run(() => post('/cleanup/trash/restore', { entry: t.entry }), (r) => {
                               const rows = (r && r.restored) || [];
                               const ok = rows.filter((x) => x.ok).length;
-                              return ok ? TEXT.restoredToast.replace('{}', String(ok)) : TEXT.restoreNoneToast;
+                              if (!ok) return TEXT.restoreNoneToast;
+                              // 还原分三档如实说：完整 / 部分（附未恢复项）/ 旧备份只回了文件。
+                              // 以前这里恒说「已还原 N 个」——用户看不出位置和归档丢没丢。
+                              const unresolved = (r && r.unresolved) || [];
+                              if (r && r.legacyBackup) {
+                                return TEXT.restoredLegacyToast.replace('{}', String(ok));
+                              }
+                              if (unresolved.length > 0) {
+                                return TEXT.restoredPartialToast
+                                  .replace('{}', String(ok))
+                                  .replace('{n}', String(unresolved.length))
+                                  + unresolved.slice(0, 2).join('；');
+                              }
+                              return TEXT.restoredFullToast.replace('{}', String(ok));
                             }),
                         },
                         TEXT.restore,

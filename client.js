@@ -124,6 +124,9 @@ window.__ModuleLoader__.load({
       deletedManyToast: '已删除 {} 个会话，可在回收站还原。',
       deletedNoBackupToast: '已删除 1 个会话（未备份，无法还原）。',
       restoredToast: '已还原 {} 个会话。',
+  restoredFullToast: '已完整恢复 {} 个会话：文件、工作区位置、归档/置顶与定时任务都放回去了。',
+  restoredPartialToast: '已还原 {} 个会话，但 {n} 项没恢复：',
+  restoredLegacyToast: '已还原 {} 个会话（旧备份，只把文件放回来了；位置、归档、置顶与定时任务需要手动处理）。',
       restoreNoneToast: '没有可还原的会话：目标已存在或备份为空。',
       purgedToast: '已彻底删除 {} 份备份。',
       clearedToast: '已清空工作区：删除 {} 个会话。',
@@ -1608,7 +1611,20 @@ function Panel(props) {
                             run(() => post('/cleanup/trash/restore', { entry: t.entry }), (r) => {
                               const rows = (r && r.restored) || [];
                               const ok = rows.filter((x) => x.ok).length;
-                              return ok ? TEXT.restoredToast.replace('{}', String(ok)) : TEXT.restoreNoneToast;
+                              if (!ok) return TEXT.restoreNoneToast;
+                              // 还原分三档如实说：完整 / 部分（附未恢复项）/ 旧备份只回了文件。
+                              // 以前这里恒说「已还原 N 个」——用户看不出位置和归档丢没丢。
+                              const unresolved = (r && r.unresolved) || [];
+                              if (r && r.legacyBackup) {
+                                return TEXT.restoredLegacyToast.replace('{}', String(ok));
+                              }
+                              if (unresolved.length > 0) {
+                                return TEXT.restoredPartialToast
+                                  .replace('{}', String(ok))
+                                  .replace('{n}', String(unresolved.length))
+                                  + unresolved.slice(0, 2).join('；');
+                              }
+                              return TEXT.restoredFullToast.replace('{}', String(ok));
                             }),
                         },
                         TEXT.restore,

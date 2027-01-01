@@ -456,14 +456,20 @@ export function apply(ctx, config = {}) {
           let result;
           try {
             result = await withLock('restore', async () => {
-              const out = restoreOne(entry);
+              // 完整恢复：文件写回后还要重绑工作区/位置/归档/置顶/定时任务，
+              // 所以这条路要 ctx（`restoreOne` 内部按 meta.json 决定做到哪一步）。
+              const out = await restoreOne(entry, ctx);
               audit({
                 action: 'restore',
                 sessionId: entry,
                 title: '',
                 result: out.ok ? 'ok' : 'failed',
                 error: out.ok ? '' : out.error,
-                extra: { restored: (out.restored || []).filter((r) => r.ok).length },
+                extra: {
+                  restored: (out.restored || []).filter((r) => r.ok).length,
+                  legacyBackup: out.legacyBackup === true,
+                  unresolved: (out.unresolved || []).length,
+                },
               });
               return out;
             });
